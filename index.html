@@ -4565,6 +4565,13 @@
             <label class="block text-[11px] text-gray-400 mb-1">Registrar pago o perdonar deuda (no toca el saldo)</label>
             <div class="flex gap-2"><input type="number" id="editCreditoPago" min="0" step="1000" placeholder="Monto" class="min-w-0 flex-grow bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"><button type="button" onclick="creditoRegistrarPago()" class="shrink-0 px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-bold text-[11px]">Registrar</button></div>
           </div>
+          <div id="editDeudaManualCaja" class="p-2.5 rounded-xl bg-gray-900/70 border border-rose-500/40 space-y-2">   <!-- 🧾 u155 -->
+            <p class="text-[11px] font-black text-rose-200">🧾 Deuda a mano <span class="font-normal text-gray-400">(no toca el saldo)</span></p>
+            <input type="number" id="editDeudaMonto" min="100" max="5000000" step="100" inputmode="numeric" placeholder="Monto en pesos" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+            <input type="text" id="editDeudaMotivo" maxlength="120" placeholder="Motivo (obligatorio): ej. pago acreditado dos veces" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-[11px] text-white focus:outline-none">
+            <div class="grid grid-cols-2 gap-2"><button type="button" id="btnDeudaAnotar" onclick="creditoDeudaManual('anotar')" class="py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-100 font-bold text-[11px]">Anotar deuda</button><button type="button" id="btnDeudaQuitar" onclick="creditoDeudaManual('quitar')" class="py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-bold text-[11px]">Quitar deuda</button></div>
+            <p class="text-[10px] text-gray-500 leading-snug">Su próxima recarga paga primero esta deuda y lo que sobre va a su saldo. Si tiene saldo a favor, ese saldo paga la deuda en unos minutos.</p>
+          </div>
           <input type="text" id="editCreditoNota" maxlength="120" placeholder="Nota (opcional): ej. pagó en efectivo" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-[11px] text-white focus:outline-none">
           <div class="p-2.5 rounded-xl bg-gray-900/70 border border-emerald-500/40 space-y-2">
             <label class="flex items-center justify-between gap-3 cursor-pointer"><span class="min-w-0"><span class="block text-[12px] font-black text-white">📲 Post-pago por WhatsApp</span><span class="block text-[10px] text-gray-400">Pide por WhatsApp (ve sus productos VIP), recibe al instante y paga después con su cupo. Para volver a pedir debe pagar lo anterior: el bot se lo cobra con el valor exacto por Bre-B.</span></span><input type="checkbox" id="editClientePostpago" class="accent-emerald-500 w-5 h-5 shrink-0"></label>
@@ -17747,7 +17754,8 @@
     const FUNCIONES_SERVIDOR = {
       ticket_resolver: 'resolver tickets entregando una cuenta nueva o reiniciando la garantía',
       alquiler_tienda: 'vender perfiles de Netflix por la tienda',
-      compras_indexadas: 'guardar en cada compra la lista de correos y la fecha de subida'
+      compras_indexadas: 'guardar en cada compra la lista de correos y la fecha de subida',
+      credito_deuda: 'anotar o quitar deuda a mano desde la ficha del cliente'   /* 🧾 u155 */
     };
 
     // Devuelve la lista de funciones del servidor; [] si es una versión antigua; null si no se pudo comprobar
@@ -18220,7 +18228,7 @@
       creditoEditando = { uid: uid, email: d.email || '', deuda: Math.max(0, Number(d.deuda) || 0), cupo: Math.max(0, Number(d.cupoCredito) || 0), pausa: d.credPausa === true, pausaDias: Number(d.credPausaDias) || 0 };   // 💳 u61: crédito en pausa
       const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
       set('editClienteCupo', creditoEditando.cupo ? String(creditoEditando.cupo) : '');
-      set('editCreditoPrestar', ''); set('editCreditoPago', ''); set('editCreditoNota', '');
+      set('editCreditoPrestar', ''); set('editCreditoPago', ''); set('editCreditoNota', ''); set('editDeudaMonto', ''); set('editDeudaMotivo', '');   /* 🧾 u155 */
       pintarCreditoEditar();
       const h = document.getElementById('editCreditoHistorial');
       if (h) h.innerHTML = '<p class="text-gray-500">Cargando...</p>';
@@ -18230,10 +18238,10 @@
         const lista = [];
         snap.forEach(x => lista.push(x.data() || {}));
         lista.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-        const TXT = { prestamo: ['Préstamo de saldo', 'text-violet-200'], cupo: ['Compra con cupo', 'text-amber-200'], abono: ['Abono por recarga', 'text-emerald-300'], pago: ['Pago registrado', 'text-emerald-300'], cupo_cambio: ['Cambio de cupo', 'text-gray-300'] };
+        const TXT = { prestamo: ['Préstamo de saldo', 'text-violet-200'], cupo: ['Compra con cupo', 'text-amber-200'], abono: ['Abono por recarga', 'text-emerald-300'], pago: ['Pago registrado', 'text-emerald-300'], cupo_cambio: ['Cambio de cupo', 'text-gray-300'], cargo: ['Deuda anotada', 'text-rose-300'], deuda_quitada: ['Deuda quitada', 'text-emerald-300'] };   /* 🧾 u155 */
         if (h) h.innerHTML = lista.length ? lista.slice(0, 15).map(m => {
           const t = TXT[m.tipo] || [m.tipo, 'text-gray-300'];
-          const signo = m.tipo === 'abono' || m.tipo === 'pago' ? '−' : (m.tipo === 'cupo_cambio' ? '' : '+');
+          const signo = m.tipo === 'abono' || m.tipo === 'pago' || m.tipo === 'deuda_quitada' ? '−' : (m.tipo === 'cupo_cambio' ? '' : '+');
           return `<div class="flex items-start justify-between gap-2 border-b border-gray-800 last:border-0 pb-1.5"><div class="min-w-0"><p class="${t[1]} font-bold">${escaparHtml(t[0])}</p><p class="text-[10px] text-gray-500">${escaparHtml(bcFecha(m.fecha))}${m.origen ? ' · ' + escaparHtml(m.origen) : ''}${m.nota ? ' · ' + escaparHtml(m.nota) : ''}</p></div><div class="shrink-0 text-right"><p class="font-black text-white">${m.tipo === 'cupo_cambio' ? formatoCOP(m.monto) : signo + formatoCOP(m.monto)}</p>${m.tipo !== 'cupo_cambio' ? `<p class="text-[10px] text-gray-500">debe ${formatoCOP(m.deudaDespues || 0)}</p>` : ''}</div></div>`;
         }).join('') : '<p class="text-gray-500">Sin movimientos todavía.</p>';
       } catch (e) {
@@ -18339,6 +18347,29 @@
     function creditoPrestar() { return operarCredito('prestamo'); }
     function creditoRegistrarPago() { return operarCredito('pago'); }
     function creditoGuardarCupo() { return operarCredito('cupo_cambio'); }
+    // 🧾 u155 · ANOTAR / QUITAR DEUDA A MANO (Alex, 28-nov; caso Vendes). Lo valida y lo escribe el SERVIDOR (acción credito_deuda, solo admin): la página no escribe la deuda.
+    let deudaManualOcupado = false;
+    async function creditoDeudaManual(op) {
+      if (!esAdminSesionActual() || !creditoEditando || deudaManualOcupado || (op !== 'anotar' && op !== 'quitar')) return;
+      const c = creditoEditando, uid = c.uid, mI = document.getElementById('editDeudaMonto'), tI = document.getElementById('editDeudaMotivo');
+      const raw = String((mI && mI.value) || '').trim(), monto = Number(raw), motivo = String((tI && tI.value) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!/^\d+$/.test(raw) || !(monto >= 100 && monto <= 5000000)) { alert('Escribe un monto entero entre $100 y $5.000.000.'); return; }
+      if (motivo.length < 3) { alert('Escribe el motivo (obligatorio).'); if (tI) tI.focus(); return; }
+      if (op === 'quitar' && !(c.deuda > 0)) { alert('Este cliente no debe nada.'); return; }
+      if (op === 'quitar' && monto > c.deuda) { alert(`El cliente solo debe ${formatoCOP(c.deuda)} COP: no se puede quitar más.`); return; }
+      if ((await servidorTiene('credito_deuda')) === false) { alert(textoServidorAntiguo('credito_deuda')); return; }
+      const saldo = Number(editClienteOriginal && clienteEditarUidActual === uid ? editClienteOriginal.saldo : 0) || 0;
+      const pregunta = op === 'anotar'
+        ? `¿Anotarle una deuda de ${formatoCOP(monto)} COP?\nMotivo: «${motivo}»\nQueda debiendo ${formatoCOP(c.deuda + monto)} COP. No cambia su saldo: su próxima recarga paga primero esta deuda.` + (saldo > 0 ? `\nOjo: tiene ${formatoCOP(saldo)} de saldo a favor; en unos minutos ese saldo paga la deuda (o saldo o deuda).` : '')
+        : `¿Quitarle ${formatoCOP(monto)} COP de su deuda?\nMotivo: «${motivo}»\nQueda debiendo ${formatoCOP(c.deuda - monto)} COP. No cambia su saldo.`;
+      if (!await confirmarModal(pregunta, { tipo: 'pregunta', textoAceptar: op === 'anotar' ? 'Sí, anotar' : 'Sí, quitar' })) return;
+      deudaManualOcupado = true; let r;
+      try { r = await llamarBackend('credito_deuda', { uid: uid, op: op, monto: monto, motivo: motivo }); } catch (e) { r = { ok: false, error: e.message }; } finally { deudaManualOcupado = false; }
+      if (!r || !r.ok) { alert('No se pudo guardar: ' + ((r && r.error) || 'sin respuesta del servidor.')); return; }
+      if (mI) mI.value = ''; if (tI) tI.value = '';
+      mostrarToast(op === 'anotar' ? `🧾 Listo: deuda anotada. Ahora debe ${formatoCOP(r.deuda)} COP.` : `✅ Listo: deuda quitada. Ahora debe ${formatoCOP(r.deuda)} COP.`);
+      if (creditoEditando && creditoEditando.uid === uid) await cargarCreditoEditar(uid, { email: c.email, deuda: r.deuda, cupoCredito: r.cupo, credPausa: c.pausa, credPausaDias: c.pausaDias });
+    }
 
 
     // 📦 10u105 · PEDIDOS ESPERANDO CUENTAS (panel del proveedor): «Hay un pedido de 50 cuentas», y el número BAJA a medida que se entregan.
@@ -19891,7 +19922,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u154';
+    const VERSION_PAGINA = '2026-11-12u155';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -21851,7 +21882,7 @@
     }
     function pintarHistorialCredito() {
       const h = document.getElementById('perfilCreditoHistorial'); if (!h) return;
-      const T = { prestamo: ['Crédito recibido', 'fa-hand-holding-dollar text-violet-300', '+'], cupo: ['Compra con crédito', 'fa-bag-shopping text-violet-300', '+'], abono: ['Pago de tu deuda', 'fa-circle-check text-emerald-300', '−'], pago: ['Pago de tu deuda', 'fa-circle-check text-emerald-300', '−'] };
+      const T = { prestamo: ['Crédito recibido', 'fa-hand-holding-dollar text-violet-300', '+'], cupo: ['Compra con crédito', 'fa-bag-shopping text-violet-300', '+'], abono: ['Pago de tu deuda', 'fa-circle-check text-emerald-300', '−'], pago: ['Pago de tu deuda', 'fa-circle-check text-emerald-300', '−'], cargo: ['Saldo pendiente anotado', 'fa-receipt text-rose-300', '+'], deuda_quitada: ['Descuento de tu deuda', 'fa-circle-check text-emerald-300', '−'] };   /* 🧾 u155 */
       h.innerHTML = movsCredito.length ? movsCredito.slice(0, 50).map(m => { const t = T[m.tipo] || ['Movimiento', 'fa-receipt text-gray-300', '']; return `<div class="px-4 py-3 flex items-center gap-3"><span class="w-9 h-9 shrink-0 rounded-xl bg-gray-800 flex items-center justify-center"><i class="fa-solid ${t[1]}"></i></span><div class="min-w-0 flex-grow"><p class="text-xs font-bold text-white">${t[0]}</p><p class="text-[10px] text-gray-400">${escaparHtml(bcFecha(m.fecha))} · deuda quedó en ${formatoCOP(m.deudaDespues || 0)}</p></div><span class="shrink-0 text-sm font-black ${t[2] === '−' ? 'text-emerald-300' : 'text-violet-200'}">${t[2]}${formatoCOP(m.monto || 0)}</span></div>`; }).join('') : '<p class="px-4 py-6 text-center text-gray-500 text-sm">Todavía no hay movimientos.</p>';
     }
 
@@ -31142,7 +31173,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     // 📶 Dos servidores: el de la PÁGINA (su propio cupo de Google) y el de CORREO (codigos@: lee pagos y códigos).
     // Las acciones que necesitan el correo van al servidor de correo; el resto, al de la página. Sin el segundo, todo va al único que haya.
     const ACCIONES_SERVIDOR_CORREO = new Set(['mary_probador', 'mary_rescate', 'mary_volantes', 'mary_encargo', 'luisa', 'mary_vistos', 'mary_probar', 'mary_reporte', 'mary_banner', 'codigos_sin_subir', 'saldo_regla_desde', 'otp', 'recarga_crear', 'recarga_binance_crear', 'recarga_cancelar', 'recarga_verificar', 'recarga_diagnostico', 'recarga_comprobante', 'pago_reportar', 'prov_correos', 'prov_comprobar', 'codigo_dominio', 'amz_otp', 'amz_otp_link', 'amz_salud', 'amz_revisada', 'amz_enlace_crear', 'codigo_enlace_obtener', 'salud', 'cupo', 'saldo_vence_resumen', 'saldo_vence_revertir', 'embudo_registro', 'embudo_registro_ver', 'wa_codigo', 'wa_codigo_admin', 'binance_tasa', 'wa_grupos_log', 'wa_seguimiento_ahora']);   // tg_revisar va al servidor de la página: ahí se revisan los botones de Telegram
-    const ACCIONES_VPS = new Set(['comprar', 'preorden_crear', 'renovar', 'renovar_compra', 'ticket_crear', 'recarga_comprobante', 'recarga_crear', 'recarga_cancelar', 'prov_correos', 'prov_hoy', 'tienda_aprobar', 'tienda_crear', 'alq_renovado_aviso', 'cred_cobrar']);   // ⚡ lo que hace el servidor del VPS (1.23+): compras, renovaciones, reportes, comprobantes y el generador de correos
+    const ACCIONES_VPS = new Set(['comprar', 'preorden_crear', 'renovar', 'renovar_compra', 'ticket_crear', 'recarga_comprobante', 'recarga_crear', 'recarga_cancelar', 'prov_correos', 'prov_hoy', 'tienda_aprobar', 'tienda_crear', 'alq_renovado_aviso', 'cred_cobrar', 'credito_deuda']);   // ⚡ lo que hace el servidor del VPS (1.23+): compras, renovaciones, reportes, comprobantes y el generador de correos
     const OPS_CORREOS_GOOGLE = new Set(['codigo', 'revisar_bienvenidas', 'refrescar']);   // estas leen el Gmail de codigos@: siempre en Google
     function urlVps(accion, datos) { const v = String((ajustesGeneralesConfig && ajustesGeneralesConfig.vpsUrl) || '').trim().replace(/\/+$/, ''); if (!v || window.__vpsCaido || !ACCIONES_VPS.has(String(accion || ''))) return '';
       if (accion === 'prov_correos' && OPS_CORREOS_GOOGLE.has(String((datos || {}).op || ''))) return ''; return v + '/api'; }
