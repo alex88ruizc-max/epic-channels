@@ -2119,6 +2119,19 @@
           </div>
         </details>
 
+        <div id="cardWompi" class="solo-admin p-5 bg-gray-900 border border-sky-500/40 rounded-2xl shadow-xl max-w-2xl">   <!-- 💳 u156 -->
+          <h3 class="text-sm font-bold text-white mb-1 flex items-center gap-2"><i class="fa-solid fa-credit-card text-sky-300"></i> Wompi (link de pago)</h3>
+          <p class="text-xs text-gray-400 mb-3">Pega el link de pago de tu cuenta de Wompi (por ejemplo <span class="font-mono text-gray-300">https://checkout.wompi.co/l/…</span>). Los clientes lo ven al recargar, con un botón «Pagar con Wompi» que lo abre en otra pestaña.</p>
+          <p class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/40 rounded-xl p-2.5 mb-3 leading-snug"><b>⚠️ Los pagos por Wompi los confirmas tú.</b> No se acreditan solos: el cliente sube el pantallazo con el monto y te llega a Telegram como «Recarga manual por revisar» con ✅ Aprobar / ❌ Rechazar. Se acredita el monto que escribió el cliente: revisa que sea el del pantallazo antes de aprobar. Mary no ofrece Wompi por WhatsApp (sigue cobrando con Bre-B).</p>
+          <div class="space-y-3">
+            <label class="flex items-center justify-between gap-3 cursor-pointer"><span class="text-[12px] text-white font-bold">Mostrar Wompi a los clientes</span><input type="checkbox" id="wompiActivo" onchange="wompiTocado = true" class="w-5 h-5 accent-sky-500"></label>
+            <label class="block text-[11px] text-gray-400">Link de pago de Wompi<input id="wompiLink" type="url" inputmode="url" maxlength="300" autocomplete="off" oninput="wompiTocado = true" placeholder="https://checkout.wompi.co/l/…" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none mt-1"></label>
+            <label class="block text-[11px] text-gray-400">Nombre visible (opcional)<input id="wompiNombre" maxlength="40" autocomplete="off" oninput="wompiTocado = true" placeholder="Wompi" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none mt-1"></label>
+            <p id="wompiEstadoAdmin" class="text-[11px] text-gray-400"></p>
+            <button type="button" id="btnGuardarWompi" onclick="guardarWompiAdmin()" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black font-black text-sm"><i class="fa-solid fa-floppy-disk mr-1"></i> Guardar Wompi</button>
+          </div>
+        </div>
+
         <div class="p-5 bg-gray-900 border border-purple-500/40 rounded-2xl shadow-xl max-w-2xl">
           <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-2">
             <i class="fa-solid fa-qrcode text-purple-400"></i> Registrar / Modificar Método de Pago con QR
@@ -5049,7 +5062,7 @@
 
       <!-- MÉTODO MANUAL (el de siempre) -->
       <details id="recargaManualDetalle" open ontoggle="if (typeof actualizarEtiquetaManual === 'function') actualizarEtiquetaManual()" class="group rounded-xl">
-        <summary id="recargaManualResumen" style="list-style:none" class="hidden cursor-pointer px-3 py-2 rounded-xl bg-gray-800/60 border border-gray-700 text-[11px] font-bold text-gray-300 flex items-center justify-between gap-2"><span><i class="fa-brands fa-whatsapp mr-1.5 text-emerald-400"></i>Otro método (manual, con pantallazo)</span><span class="shrink-0 flex items-center gap-1 text-gray-400"><span id="recargaManualAccion">Ocultar</span><i class="fa-solid fa-chevron-down text-[10px] transition group-open:rotate-180"></i></span></summary>
+        <summary id="recargaManualResumen" style="list-style:none" class="hidden cursor-pointer px-3 py-2 rounded-xl bg-gray-800/60 border border-gray-700 text-[11px] font-bold text-gray-300 flex items-center justify-between gap-2"><span><i class="fa-brands fa-whatsapp mr-1.5 text-emerald-400"></i><span id="recargaManualTitulo">Otro método (manual, con pantallazo)</span></span><span class="shrink-0 flex items-center gap-1 text-gray-400"><span id="recargaManualAccion">Ocultar</span><i class="fa-solid fa-chevron-down text-[10px] transition group-open:rotate-180"></i></span></summary>
         <div class="pt-3">
           <p class="text-xs text-gray-400 mb-3">Transfiere a través de nuestras cuentas oficiales escaneando el código QR o copiando la llave.</p>
           <div id="contenedorMetodosPagoClientes" class="space-y-3 mb-4">
@@ -13033,12 +13046,14 @@
       if (!tbody) return;
       tbody.innerHTML = '';
 
-      if (metodosPagoList.length === 0) {
+      try { cargarWompiAdmin(); } catch (e) { /* 💳 u156 */ }
+      const listaTabla = metodosPagoList.filter(m => !esMetodoWompi(m));   /* 💳 u156: Wompi tiene su propia tarjeta */
+      if (listaTabla.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-gray-500">No hay métodos de pago registrados. Añade uno arriba.</td></tr>';
         return;
       }
 
-      metodosPagoList.forEach(m => {
+      listaTabla.forEach(m => {
         const qrHtml = m.qrImage 
           ? `<img src="${urlImagenSegura(m.qrImage)}" onclick="abrirZoomQr('${escaparJsAttr(m.qrImage)}', '${escaparJsAttr(m.nombre)}')" class="w-10 h-10 object-contain rounded-lg border border-gray-700 bg-white p-0.5 cursor-pointer hover:scale-105 transition" title="Toca para ampliar">` 
           : `<span class="text-xs text-gray-500 italic">Sin QR</span>`;
@@ -13092,8 +13107,10 @@
       if (!contenedor) return;
 
       // Si la recarga automática está disponible, su llave se muestra arriba y no se repite aquí
-      const listaManual = recargaAutoDisponible() ? metodosPagoList.filter(m => !m.auto) : metodosPagoList;
-      if (listaManual.length === 0) {
+      const listaManual = (recargaAutoDisponible() ? metodosPagoList.filter(m => !m.auto) : metodosPagoList).filter(m => !esMetodoWompi(m));   /* 💳 u156 */
+      const wpCli = wompiParaClientes(), htmlWp = wpCli ? htmlWompiCliente(wpCli) : '';
+      { const tt = document.getElementById('recargaManualTitulo'); if (tt) tt.textContent = wpCli ? 'Wompi u otro método (con pantallazo)' : 'Otro método (manual, con pantallazo)'; }
+      if (listaManual.length === 0 && !htmlWp) {
         contenedor.innerHTML = `
           <div class="p-3 bg-gray-800/80 border border-gray-700 rounded-xl text-center text-xs text-gray-400">
             Contacta a soporte por WhatsApp para recargar tu saldo.
@@ -13103,7 +13120,7 @@
       }
 
       const colorDe = (n) => { n = String(n || '').toLowerCase(); return /nequi/.test(n) ? ['#ec4899', 'bg-pink-500/10 border-pink-500/40', 'text-pink-300'] : /daviplata/.test(n) ? ['#ef4444', 'bg-red-500/10 border-red-500/40', 'text-red-300'] : /bancolombia/.test(n) ? ['#facc15', 'bg-yellow-500/10 border-yellow-500/40', 'text-yellow-300'] : /bre-?b/.test(n) ? ['#34d399', 'bg-emerald-500/10 border-emerald-500/40', 'text-emerald-300'] : /binance|usdt/.test(n) ? ['#f0b90b', 'bg-yellow-500/10 border-yellow-500/40', 'text-yellow-300'] : /paypal/.test(n) ? ['#60a5fa', 'bg-blue-500/10 border-blue-500/40', 'text-blue-300'] : ['#38bdf8', 'bg-sky-500/10 border-sky-500/40', 'text-sky-300']; };
-      contenedor.innerHTML = listaManual.map((m) => {
+      contenedor.innerHTML = htmlWp + listaManual.map((m) => {
         const c = colorDe(m.nombre), nom = escaparHtml(m.nombre || 'Pago'), llave = escaparHtml(m.llave || '');
         const ini = String(m.nombre || 'P').trim().charAt(0).toUpperCase();
         return `
@@ -13124,6 +13141,49 @@
           </div>
         `;
       }).join('');
+    }
+
+    // 💳 u156 · WOMPI (link de pago que pone Alex). No hay lector de pagos de Wompi: el pago se confirma A MANO (pantallazo → «Recarga manual por revisar»).
+    let wompiTocado = false, wompiGuardando = false;
+    function wompiLinkValido(u) {   // solo https y de wompi.co (checkout.wompi.co/l/…); devuelve el link limpio o ''
+      try { const s = String(u || '').trim(); if (!s || s.length > 300 || /[\s<>"'`\\]/.test(s)) return '';
+        const x = new URL(s); if (x.protocol !== 'https:' || x.username || x.password || x.port) return '';
+        const h = x.hostname.toLowerCase(); if (h !== 'wompi.co' && !h.endsWith('.wompi.co')) return '';
+        if (x.pathname === '/' && !x.search) return ''; return x.href; } catch (e) { return ''; }
+    }
+    function esMetodoWompi(m) { return !!m && (m.docId === 'wompi' || m.tipo === 'wompi'); }
+    function metodoWompi() { return metodosPagoList.find(m => m.docId === 'wompi') || null; }
+    function wompiNombreLimpio(n) { return String(n || '').replace(/[<>"'`\\\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); }
+    function wompiParaClientes() {   // null si está apagado, sin link o con un link que no es de Wompi
+      const m = metodoWompi(); if (!m || m.activo !== true) return null;
+      const link = wompiLinkValido(m.link); return link ? { link: link, nombre: wompiNombreLimpio(m.nombre) || 'Wompi' } : null;
+    }
+    function htmlWompiCliente(w) {
+      return `<div id="recargaWompiCaja" class="rounded-2xl border bg-sky-500/10 border-sky-500/40 p-3.5">
+            <div class="flex items-center gap-2.5 mb-2"><span class="w-8 h-8 rounded-xl flex items-center justify-center text-sm font-black text-black" style="background:#38bdf8">W</span><span class="text-sm font-black text-sky-300">${escaparHtml(w.nombre)}</span></div>
+            <p class="text-[11px] text-gray-300 leading-snug mb-2.5">Paga en la página segura de Wompi. <b class="text-white">Este pago no se acredita solo:</b> cuando termines, escribe aquí abajo el monto y sube el pantallazo del pago; lo revisamos y te acreditamos el saldo.</p>
+            <a id="btnPagarWompi" href="${escaparHtml(w.link)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-black font-black text-sm"><i class="fa-solid fa-credit-card"></i> Pagar con Wompi <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i></a>
+          </div>`;
+    }
+    function cargarWompiAdmin() {
+      const a = document.getElementById('wompiActivo'), l = document.getElementById('wompiLink'), n = document.getElementById('wompiNombre'), e = document.getElementById('wompiEstadoAdmin');
+      if (!a || !l || !n) return; const m = metodoWompi() || {};
+      if (!wompiTocado) { a.checked = m.activo === true; l.value = String(m.link || ''); n.value = String(m.nombre || ''); }
+      if (e) e.innerHTML = wompiParaClientes() ? '<span class="text-emerald-400 font-bold">● Activo</span>: los clientes ven «Pagar con Wompi» al recargar.' : (m.activo === true ? '<span class="text-amber-300 font-bold">Activo, pero el link no es válido</span>: los clientes no lo ven.' : '<span class="text-gray-400">Apagado</span>: los clientes no ven Wompi.');
+    }
+    async function guardarWompiAdmin() {
+      if (!esAdminSesionActual()) { alert('Solo el administrador puede cambiar Wompi.'); return; }
+      if (wompiGuardando) return;
+      const activo = !!(document.getElementById('wompiActivo') || {}).checked, raw = String((document.getElementById('wompiLink') || {}).value || '').trim();
+      const nombre = wompiNombreLimpio((document.getElementById('wompiNombre') || {}).value), link = raw ? wompiLinkValido(raw) : '';
+      if (raw && !link) { alert('Ese link no es de Wompi. Debe empezar por https:// y ser de wompi.co, por ejemplo https://checkout.wompi.co/l/…'); return; }
+      if (activo && !link) { alert('Para mostrar Wompi a los clientes, pega primero tu link de pago de Wompi.'); return; }
+      wompiGuardando = true;
+      try {
+        await db.collection('metodos_pago').doc('wompi').set({ tipo: 'wompi', activo: activo, link: link, nombre: nombre, fechaActualizado: new Date().toISOString() });   // sin llave/qrImage/auto: Mary no lo usa
+        wompiTocado = false; mostrarToast(activo ? '💳 Wompi guardado: los clientes ya lo ven al recargar.' : '💳 Wompi guardado (apagado: los clientes no lo ven).');
+      } catch (err) { alert('No se pudo guardar Wompi: ' + err.message); }
+      finally { wompiGuardando = false; }
     }
 
     function abrirZoomQr(urlImg, titulo) {
@@ -13653,7 +13713,7 @@
       const actual = metodoRecargaAuto();
       const previo = sel.value;
       sel.innerHTML = '<option value="">Elige un método de pago...</option>' +
-        metodosPagoList.map(m => `<option value="${escaparHtml(m.docId)}">${escaparHtml(m.nombre || 'Método')} · ${escaparHtml(m.llave || '')}</option>`).join('');
+        metodosPagoList.filter(m => !esMetodoWompi(m)).map(m => `<option value="${escaparHtml(m.docId)}">${escaparHtml(m.nombre || 'Método')} · ${escaparHtml(m.llave || '')}</option>`).join('');
       const quiere = (selRecargaMetodoTocado && previo) ? previo : (actual ? actual.docId : '');
       sel.value = metodosPagoList.some(m => m.docId === quiere) ? quiere : '';
     }
@@ -19922,7 +19982,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u155';
+    const VERSION_PAGINA = '2026-11-12u156';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
