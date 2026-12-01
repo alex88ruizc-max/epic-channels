@@ -5764,6 +5764,15 @@
 
   
 <!-- 🔑 u47 · MODAL: completar datos después de entrar con Google -->
+  <div id="inv537Caja" class="hidden fixed left-0 right-0 bottom-0 z-50 p-3" style="padding-bottom:max(12px,env(safe-area-inset-bottom))">   <!-- 🔗 u159 -->
+    <div class="max-w-md mx-auto bg-gray-900 border border-emerald-500/60 rounded-2xl p-4 shadow-2xl" style="position:relative">
+      <button type="button" id="inv537Cerrar" onclick="inv537Cerrar()" aria-label="Cerrar" class="text-gray-400 hover:text-white text-lg" style="position:absolute;top:6px;right:12px">✕</button>
+      <div class="font-black text-white" style="padding-right:24px">🔗 Tus compras por WhatsApp</div>
+      <p id="inv537Texto" class="text-sm text-gray-300" style="margin:6px 0 10px"></p>
+      <button type="button" id="inv537Btn" onclick="inv537Accion()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-sm"></button>
+      <p id="inv537Nota" class="text-[11px] text-gray-400" style="margin-top:6px"></p>
+    </div>
+  </div>
   <div id="modalDatosGoogle" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="bg-gray-900 border border-gray-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
       <h3 class="text-lg font-black text-white">¡Bienvenido! 👋</h3><p class="text-xs text-gray-400 mt-1" id="dgSub">Solo faltan tu nombre y tu WhatsApp.</p>
@@ -9048,6 +9057,7 @@
             try { if (dataU.debeCambiarClave === true) exigirCambioClave(); } catch (e) { /* nada */ }
             try { if (!modoPruebaCliente) { clienteInternacional = esNumeroInternacional(dataU.whatsapp, dataU.pais); clientePagaUsd = dataU.pagaUsd === true; try { avisoWaRevisar(dataU); } catch (eW) { /* nada */ } fijarMonedaVista(clientePagaUsd ? 'USD' : (clienteInternacional ? (monedaElegidaLocal() || dataU.monedaVista || 'USD') : (monedaElegidaLocal() || 'COP')), false);   /* 💵 u73: Colombia = pesos, salvo que ÉL lo haya cambiado en este celular */ actualizarSaldoHeader(); } } catch (e) { /* nada */ }
             try { registrarUsoApp(dataU); } catch (e) { /* nada */ }
+            try { if (dataU.inv537) inv537Pintar({ ok: true, confirmar: dataU.inv537 || null }); } catch (e) { /* 🔗 u159 */ }
             try { perfilWa = { waVinculado: dataU.waVinculado || '', waCompraAutorizada: dataU.waCompraAutorizada === true, waSolicitaEl: dataU.waSolicitaEl || '' }; if (document.getElementById('waClienteCaja')) pintarWaCliente(); } catch (e) { /* nada */ }
             setTimeout(() => { try { revisarCompraTrasRecarga(); } catch (e) { /* nada */ } }, 0);
             if (ticketsAvisadosCuenta === null) { ticketsAvisadosCuenta = Array.isArray(dataU.ticketsAvisados) ? dataU.ticketsAvisados : []; setTimeout(() => { try { revisarTicketsClienteUI(); } catch (e) { /* nada */ } }, 0); }
@@ -20081,7 +20091,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u158';
+    const VERSION_PAGINA = '2026-11-12u159';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -30414,8 +30424,28 @@ async function pintarPanelWa() {
       try { if (await waYaRegistrado(whatsapp)) { b.disabled = false; const m = document.getElementById('modalDatosGoogle'); m.classList.add('hidden'); m.style.display = 'none'; return abrirWaRepetido(whatsapp); }
         await db.collection('usuarios').doc(u.uid).set({ nombre, whatsapp }, { merge: true }); try { await db.collection('usuarios').doc(u.uid).set({ pais: paisSel[0], paisCodigo: paisSel[2] }, { merge: true }); } catch (e) { /* si las reglas no lo dejan, queda en el WhatsApp */ }
         const m = document.getElementById('modalDatosGoogle'); m.classList.add('hidden'); m.style.display = 'none'; mostrarToast('🎉 ¡Listo! Ya eres cliente VIP 👑');
-        if (obtenerBackendUrl()) setTimeout(() => { llamarBackend('vincular_invitado', {}).then((r) => { if (r && r.unido) mostrarToast('🔗 Tus compras por WhatsApp ya están en tu cuenta'); }).catch(() => {}); }, 1500); }
+        if (obtenerBackendUrl()) setTimeout(() => { llamarBackend('vincular_invitado', {}).then((r) => { if (r && r.unido) mostrarToast('🔗 Tus compras por WhatsApp ya están en tu cuenta'); try { inv537Pintar(r); } catch (e5) { /* 🔗 u159 */ } }).catch(() => {}); }, 1500); }
       catch (e) { falla('No se pudo guardar: ' + (e.message || e)); } finally { b.disabled = false; } }
+    // 🔗 u159 · CONFIRMAR POR WHATSAPP (Mary 537, orden de Alex 30-nov). La cuenta se registró con el número de un cliente que ya compró por WhatsApp sin cuenta:
+    //    para pasar esas compras a la cuenta, el dueño de ese WhatsApp lo confirma (Mary también le pregunta allá). Sin la Mary 537 no llega «confirmar» → caja oculta.
+    let inv537Ult = null, inv537Cerrado = false;
+    function inv537Vencido(c) { const v = Date.parse((c && c.venceEl) || '') || 0; return !c || c.estado === 'vencido' || !/^EPIC-[A-Z0-9]{5}$/.test(String(c.codigo || '')) || (v > 0 && v < Date.now()); }
+    function inv537Link(c) { const n = String((cfgCanales() || {}).waNumero || '').replace(/\D/g, ''); return n && c && c.codigo ? 'https://wa.me/' + n + '?text=' + encodeURIComponent('Confirmo mi cuenta ' + c.codigo) : ''; }
+    function inv537Pintar(r) { const C = document.getElementById('inv537Caja'); if (!C) return false;
+      const c = r && r.confirmar, antes = inv537Ult;
+      if (antes && c && c.estado === 'unido' && /^(pendiente|vencido)$/.test(String(antes.estado || ''))) { inv537Ult = null; try { mostrarToast('🔗 Tus compras por WhatsApp ya están en tu cuenta'); } catch (e) { /* nada */ } }
+      if (window.EPIC_TIENDA || inv537Cerrado || !c || !c.inv || !/^(pendiente|vencido)$/.test(String(c.estado || ''))) { C.classList.add('hidden'); return false; }
+      inv537Ult = c; const venc = inv537Vencido(c);
+      document.getElementById('inv537Texto').textContent = 'Ese WhatsApp (el que termina en ' + String(c.d4 || '').replace(/\D/g, '').slice(-4) + ') ya tiene compras guardadas. Para pasarlas a tu cuenta, confírmalo desde ese mismo WhatsApp.';
+      document.getElementById('inv537Btn').textContent = venc ? '🔄 Pedir código nuevo' : '📲 Confirmar por WhatsApp';
+      document.getElementById('inv537Nota').textContent = venc ? 'El código anterior venció (dura 48 horas).' : 'Se abre WhatsApp con un mensaje listo: solo toca enviar. El código ' + c.codigo + ' sirve una sola vez.';
+      C.classList.remove('hidden'); return true; }
+    async function inv537Accion() { if (window.EPIC_TIENDA || !inv537Ult) return false;
+      if (inv537Vencido(inv537Ult)) { let r = null; try { r = await llamarBackend('inv537_codigo', {}); } catch (e) { r = { ok: false, error: e.message }; }
+        if (!r || !r.ok) { mostrarToast('❌ ' + ((r && r.error) || 'No se pudo sacar un código nuevo.')); return false; } inv537Pintar(r); return true; }
+      const u = inv537Link(inv537Ult); if (!u) { mostrarToast('❌ No encontré el WhatsApp de la tienda.'); return false; }
+      window.open(u, '_blank'); return true; }
+    function inv537Cerrar() { inv537Cerrado = true; const C = document.getElementById('inv537Caja'); if (C) C.classList.add('hidden'); }
     async function waYaRegistrado(wa) { try { const url = obtenerBackendUrl('wa_existe'); if (!url) return false; const r = await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'wa_existe', wa: wa, vid: ruVid() }) })).json(); return !!(r && r.existe); } catch (e) { return false; } }
     function abrirWaRepetido(wa) {
       const m = document.createElement('div'); m.id = 'modalWaRepetido'; m.className = 'fixed inset-0 z-[85] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm';
@@ -30479,7 +30509,7 @@ async function pintarPanelWa() {
           cerrarModalAuth();
           setTimeout(() => { try { mostrarToast('🎉 ¡Bienvenido! Ya eres cliente VIP de epicstreaming.vip 👑'); } catch (e) { /* nada */ } }, 600);
           // 🔗 Si antes compró por WhatsApp como invitado desde este mismo número, sus compras y saldo pasan a esta cuenta (1 sola consulta)
-          if (whatsapp && obtenerBackendUrl()) setTimeout(() => { llamarBackend('vincular_invitado', {}).then(r => { if (r && r.unido) mostrarToast('🔗 Tus compras por WhatsApp ya están en tu cuenta'); }).catch(() => {}); }, 2500);
+          if (whatsapp && obtenerBackendUrl()) setTimeout(() => { llamarBackend('vincular_invitado', {}).then(r => { if (r && r.unido) mostrarToast('🔗 Tus compras por WhatsApp ya están en tu cuenta'); try { inv537Pintar(r); } catch (e5) { /* 🔗 u159 */ } }).catch(() => {}); }, 2500);
         } catch (err) { alert(err.message); }
       } else {
         const bAuth = document.getElementById('btnSubmitAuth'); if (bAuth) { if (bAuth.disabled) return; bAuth.disabled = true; bAuth.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Entrando…'; }
