@@ -2674,6 +2674,15 @@
           <p id="pvcAutoEstado" class="text-[11px] text-gray-400 leading-snug">Apagado. Al prenderlo, el VPS crea una cuenta con la frecuencia que elijas, con estos datos y la sube al producto elegido. Si Amazon frena dos veces seguidas, se apaga solo y te avisa.</p>
           <div class="rb-ctl"><span>Cada</span><select id="pvcCada" onchange="pvcCadaCambiar()" onclick="event.stopPropagation()" class="bg-gray-800 border border-gray-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"><option value="15">15 min</option><option value="30">30 min</option><option value="60" selected>1 hora</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="360">6 horas</option><option value="720">12 horas</option></select></div>
           <div class="rb-ctlcampo"><label class="block text-[11px] text-gray-400">Página de Amazon<input id="pvcUrl" type="url" autocomplete="off" value="https://music.amazon.it" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"></label></div>
+          <div id="pgcBloque" class="hidden rb-sec" style="margin-top:6px">   <!-- 🌐 u158 -->
+            <div style="font-weight:800;color:#fff">🌐 Página de creación</div>
+            <div class="flex gap-3 text-[12px] text-gray-200" style="margin:6px 0"><label class="cursor-pointer"><input type="radio" name="pgcModo" id="pgcModoAzar" value="azar" onchange="pgcModoCambio()" class="accent-amber-500"> 🎲 Al azar</label><label class="cursor-pointer"><input type="radio" name="pgcModo" id="pgcModoUna" value="una" onchange="pgcModoCambio()" class="accent-amber-500"> 1️⃣ Una sola</label></div>
+            <select id="pgcUna" class="hidden w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"></select>
+            <div id="pgcLista" class="space-y-1 text-[12px]" style="margin-top:6px"></div>
+            <button type="button" id="pgcGuardarBtn" onclick="pgcGuardar()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs" style="margin-top:8px">Guardar página</button>
+            <p id="pgcNota" class="rb-sub"></p>
+            <p class="rb-sub">Al azar: cada cuenta sale por una página distinta y pasan todas antes de repetir. Solo entran las comprobadas. Números de los últimos 7 días.</p>
+          </div>
           <div class="rb-ctlcampo"><label class="block text-[11px] text-gray-400">Al crearla, subirla a<select id="pvcDestino" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"><option value="amazonfree">Amazon Free (en mi dominio)</option><option value="no">No subirla</option></select></label></div>
           <div class="rb-ctlcampo"><label class="block text-[11px] text-gray-400">Nombre<input id="pvcNombre" type="text" autocomplete="off" value="Amazon" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"></label></div>
           <div class="rb-ctlcampo"><label class="block text-[11px] text-gray-400">Contraseña<input id="pvcPass" type="password" autocomplete="new-password" placeholder="La de la cuenta nueva" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"></label></div>
@@ -20072,7 +20081,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u157';
+    const VERSION_PAGINA = '2026-11-12u158';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -33171,6 +33180,30 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     async function pvcSubirDeHistorial(id) {   // botón del historial: cuentas creadas que no alcanzaron a subir
       try { const d = await db.collection('secretos').doc('robots_amazon').get(), x = ((d.exists && d.data().historial) || {})[id], c = (d.exists && d.data().crear) || {}; if (!x || !x.correo) return;
         const dest = (document.getElementById('pvcDestino') || {}).value; await pvcSubir(id, x.correo, dest && dest !== 'no' ? dest : 'amazonfree', c.pass || ''); } catch (e) { mostrarToast('❌ No se pudo subir: ' + e.message); } }
+    // 🌐 u158 · PÁGINA DE CREACIÓN del robot de crear (orden de Alex 30-nov: «random o uno solo»). Lee y guarda por el servidor (Mary 535, acción amz_crear_paginas);
+    //    sin esa acción (Mary vieja) el bloque queda oculto. Solo en la tienda de Alex (en una tienda no se pide nada).
+    let pgcUlt = null;
+    function pgcPintar(r) { const B = document.getElementById('pgcBloque'); if (!B) return;
+      if (window.EPIC_TIENDA || !r || !r.ok || !Array.isArray(r.paginas)) { B.classList.add('hidden'); return; }
+      pgcUlt = r; const modo = r.modo === 'azar' ? 'azar' : 'una', N = r.numeros || {}, lista = Array.isArray(r.lista) ? r.lista : [];
+      document.getElementById('pgcModoAzar').checked = modo === 'azar'; document.getElementById('pgcModoUna').checked = modo === 'una';
+      const sel = document.getElementById('pgcUna'), pu = r.paginas.filter((p) => p && p.puede);
+      sel.innerHTML = pu.map((p) => '<option value="' + escaparHtml(p.host) + '">' + escaparHtml(p.host) + '</option>').join('');
+      if (pu.some((p) => p.host === r.una)) sel.value = r.una;
+      document.getElementById('pgcLista').innerHTML = r.paginas.map((p) => { const n = N[p.host] || {}, num = (n.ordenes ? (Number(n.creadas) || 0) + ' creadas · ' + (Number(n.captcha) || 0) + ' CAPTCHA · ' + (Number(n.suspendidas) || 0) + ' suspendidas' : 'sin órdenes en 7 días');
+        const et = !p.puede ? ' <span class="text-gray-500">· por comprobar</span>' : p.estado === 'espana' ? ' <span class="text-sky-300">· España: usa el bloque 🇪🇸 del equipo</span>' + (r.esSinEquipo ? ' <span class="text-amber-300">· ningún equipo tiene «Crear España»: no sale</span>' : '') : '';
+        return '<label class="flex items-start gap-2 ' + (p.puede ? 'text-gray-200 cursor-pointer' : 'text-gray-500') + '"><input type="checkbox" data-pgc="' + escaparHtml(p.host) + '"' + (p.puede ? '' : ' disabled') + (p.puede && lista.indexOf(p.host) !== -1 ? ' checked' : '') + ' class="mt-0.5 w-4 h-4 accent-amber-500"><span><b class="' + (p.puede ? 'text-white' : '') + '">' + escaparHtml(p.host) + '</b>' + et + '<br><span class="text-[11px] text-gray-400">' + escaparHtml(num) + '</span></span></label>'; }).join('');
+      document.getElementById('pgcNota').textContent = r.hay ? '' : 'Hoy sale todo por ' + (r.hoy || 'la página de arriba') + '. Elige y toca Guardar para usar esto.';
+      pgcModoCambio(); B.classList.remove('hidden'); }
+    function pgcModoCambio() { const una = !!(document.getElementById('pgcModoUna') || {}).checked, s = document.getElementById('pgcUna'); if (s) s.classList.toggle('hidden', !una); }
+    async function pgcCargar() { if (window.EPIC_TIENDA || !document.getElementById('pgcBloque')) return false; let r = null;
+      try { r = await llamarBackend('amz_crear_paginas', { op: 'leer' }); } catch (e) { r = null; } pgcPintar(r); return !!(r && r.ok); }
+    async function pgcGuardar() { if (window.EPIC_TIENDA || !pgcUlt) return false;
+      const modo = document.getElementById('pgcModoAzar').checked ? 'azar' : 'una', una = String(document.getElementById('pgcUna').value || ''), lista = [...document.querySelectorAll('#pgcLista input[data-pgc]')].filter((x) => x.checked && !x.disabled).map((x) => x.getAttribute('data-pgc'));
+      if (modo === 'azar' && !lista.length) { mostrarToast('❌ Marca al menos una página.'); return false; }
+      let r = null; try { r = await llamarBackend('amz_crear_paginas', { op: 'guardar', modo: modo, una: una, lista: lista }); } catch (e) { r = { ok: false, error: e.message }; }
+      if (!r || !r.ok) { mostrarToast('❌ ' + ((r && r.error) || 'No se pudo guardar la página.')); return false; }
+      pgcPintar(r); mostrarToast(modo === 'azar' ? '🎲 Listo: cada cuenta sale por una página al azar (' + lista.length + ').' : '1️⃣ Listo: todas salen por ' + una + '.'); return true; }
     const PVC_URL_OK = /^https:\/\/([a-z0-9-]+\.)*amazon\.(it|com|es|de|fr|co\.uk|com\.mx|com\.br)(\/[^\s]*)?$/i;
     // 📦 u151 (Alex, 26-nov): destino del stock por tipo de robot. Guarda en secretos/robots_amazon.stockDestino[robot] (amazonprep = Colombia, amazones = España);
     //    la Mary 4.79 lo lee en amzStockDestinoDe_. Vacío = «Automático» (Colombia: Prime Video; España: Prime Video Económico), como ya funciona hoy.
@@ -33195,7 +33228,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       try { const d = await db.collection('secretos').doc('robots_amazon').get(), c = (d.exists && d.data().crear) || {}, g = (id) => document.getElementById(id);
         if (c.nombre && g('pvcNombre') && (!g('pvcNombre').value || g('pvcNombre').value === 'Amazon')) g('pvcNombre').value = c.nombre;
         if (c.pass && g('pvcPass') && !g('pvcPass').value) g('pvcPass').value = c.pass;
-        if (c.url && g('pvcUrl') && PVC_URL_OK.test(c.url)) g('pvcUrl').value = c.url; pvcPoblarDestino(c.destino || ''); pvcAutoPintar(d.exists ? d.data().auto : null); try { sdPintar(d.exists ? d.data().stockDestino : null); } catch (e3) { /* nada */ } vpnCargar(); } catch (e) { try { pvcPoblarDestino(''); } catch (e2) { /* nada */ } } }
+        if (c.url && g('pvcUrl') && PVC_URL_OK.test(c.url)) g('pvcUrl').value = c.url; pvcPoblarDestino(c.destino || ''); pvcAutoPintar(d.exists ? d.data().auto : null); try { sdPintar(d.exists ? d.data().stockDestino : null); } catch (e3) { /* nada */ } vpnCargar(); try { pgcCargar(); } catch (e4) { /* 🌐 u158 */ } } catch (e) { try { pvcPoblarDestino(''); } catch (e2) { /* nada */ } } }
     // 🔁 u106 (Alex: «que lo haga cada 1 hora de forma automática»): el interruptor vive en la parte privada (secretos/robots_amazon.auto); el que crea es el servidor
     // 🌍 u108: salida del robot de Amazon. Los .conf viven en la parte privada (secretos/robots_vpn) y nunca en la página.
     // 🌍 u112: UNA VPN PARA TODOS LOS ROBOTS. Los archivos y la llave viven en un solo lugar (ventana «VPN de los robots»); cada robot solo elige su salida.
