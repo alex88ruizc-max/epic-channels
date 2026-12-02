@@ -1803,6 +1803,10 @@
             <p id="promosDealerEstado" class="hidden text-[11px] font-bold text-center"></p>
           </div>
         </div>
+        <div id="adminCredRepCaja" class="solo-admin bg-gray-900 border border-violet-500/40 rounded-2xl overflow-hidden">   <!-- 💳 u162: tarjeta «Créditos» (Mary 564) -->
+          <div class="p-4 flex items-center justify-between gap-2 border-b border-gray-800"><div class="min-w-0"><p class="text-sm font-black text-white flex items-center gap-2"><i class="fa-solid fa-credit-card text-violet-300"></i> Créditos</p><p id="adminCredRepEl" class="text-[10px] text-gray-500 mt-0.5">Abre esta pestaña para verlo.</p></div><button type="button" onclick="credRep162Cargar()" class="text-[11px] text-gray-400 hover:text-white shrink-0"><i class="fa-solid fa-rotate"></i></button></div>
+          <div id="adminCredRepCuerpo" class="p-3 space-y-3 text-[11px]"></div>
+        </div>
         <div id="adminCredSolCaja" class="solo-admin p-4 bg-gray-900 border border-violet-500/40 rounded-2xl space-y-2"><div class="flex items-center justify-between gap-2"><p class="text-sm font-black text-white">💳 Solicitudes de crédito <span id="adminCredSolN" class="text-gray-400 font-bold"></span></p><button type="button" onclick="credSolAdminCargar()" class="text-[11px] text-gray-400 hover:text-white"><i class="fa-solid fa-rotate"></i></button></div>
           <div id="adminCredSolLista" class="space-y-2 text-[11px]"><p class="text-gray-500">Abre esta pestaña para verlas.</p></div><p class="text-[10px] text-gray-500">Solo tú apruebas. Al aprobar se le pone el cupo y se le avisa; él lo activa en Mis cuentas → Crédito.</p></div>
         <div id="adminCreditosCaja" class="solo-admin hidden bg-gray-900 border border-violet-500/30 rounded-2xl overflow-hidden">
@@ -10427,7 +10431,7 @@
       if (tab === 'reporte') cargarDashboardVentas(false);
       if (tab === 'categorias') renderizarAdminCategoriasColores();
       if (tab === 'luisa') { try { lzAnunciosCargar(); } catch (e) { /* nada */ } }
-      if (tab === 'usuarios') { cargarUsuariosAdmin(); cargarRegaloRevendedor(); try { credSolAdminCargar(); } catch (e) { /* nada */ } }
+      if (tab === 'usuarios') { cargarUsuariosAdmin(); cargarRegaloRevendedor(); try { credSolAdminCargar(); } catch (e) { /* nada */ } try { credRep162Cargar(); } catch (e) { /* nada */ } }
       if (tab === 'proveedores') { try { cargarPanelReferidos(); } catch (e) { /* nada */ } }
       if (tab === 'stock') { try { const sc = document.getElementById('saludCuentasResultado'); if (sc && !sc.innerHTML) sc.innerHTML = '<p class="text-[11px] text-gray-500">Toca el botón de arriba para revisar la salud de las cuentas (así no gasta llamadas mientras no lo miras).</p>'; } catch (e) {} poblarSelectStock(); cargarAportantesStock(); prepararVentaManual(); iniciarPreordenesAdmin(); renderizarPreordenesAdmin(); }
       if (tab === 'apariencia') cargarDatosAparienciaAdmin();
@@ -20092,7 +20096,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u161';
+    const VERSION_PAGINA = '2026-11-12u162';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -27003,6 +27007,49 @@
       else { const pct = Math.min(100, Math.round(compras / Math.max(1, R.compras) * 100)); cuerpo = `${lin(okD, okD ? 'Cliente hace más de ' + txtTiempo : `Cliente hace ${dias} de ${R.dias} días`)}${lin(okC, okC ? compras + ' compras' : `${compras} de ${R.compras} compras · te faltan ${R.compras - compras}`)}<div class="mt-2 h-1.5 rounded-full bg-black/40 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:linear-gradient(90deg,#d4a017,#f7d774)"></div></div>`; }
       c.innerHTML = `<div class="p-3 rounded-2xl border border-yellow-400/35" style="background:linear-gradient(135deg,rgba(247,215,116,.08),rgba(17,24,39,.6))"><p class="text-sm font-black dealer-texto">👑 ${okD && okC && !(sol && sol.estado === 'pendiente') ? '¡Ya puedes ser Dealer!' : '¿Quieres ser Dealer?'}</p><p class="text-[11px] text-gray-400 mb-1.5">Precios y regalos por volumen, nivel del mes y tu panel de negocio.</p>${cuerpo}</div>`;
     }
+    // 💳 u162 · TARJETA «CRÉDITOS» (Mary 564, acción de solo lectura «creditos_reporte»; solo admin y solo en la tienda de Alex)
+    let credRep162 = null, credRep162Filtro = 'todos';
+    const CRED162_EST = { vencido: ['Vencido', 'bg-red-500/15 text-red-300 border-red-500/40'], por_vencer: ['Por vencer', 'bg-amber-500/15 text-amber-200 border-amber-500/40'],
+      en_plazo: ['En plazo', 'bg-sky-500/15 text-sky-200 border-sky-500/40'], retirado: ['Sin crédito', 'bg-gray-700/40 text-gray-300 border-gray-600'], al_dia: ['Al día', 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'] };
+    const CRED162_TIPO = { aviso_5_dias: '⏳ Aviso de 5 días', credito_retirado: '⏸ Crédito retirado', recordatorio_1: '🔔 Recordatorio amable', recordatorio_2: '🔔 Recordatorio firme', recordatorio_3: '⚠️ Último recordatorio',
+      gracias_pago: '🤝 Gracias por pagar', abono: '💵 Abono recibido', credito_aprobado: '✅ Crédito aprobado', credito_activo: '💳 Crédito activo', cobro_manual: '🟢 Cobro desde el panel', otro: '💬 Otro' };
+    function credRep162Fecha(iso) { const t = Date.parse(iso || ''); if (!t) return '—'; try { return new Date(t).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return new Date(t).toISOString().slice(0, 16).replace('T', ' '); } }
+    function credRep162Dia(iso) { const t = Date.parse(iso || ''); if (!t) return '—'; try { return new Date(t).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' }); } catch (e) { return new Date(t).toISOString().slice(0, 10); } }
+    async function credRep162Cargar() { const caja = document.getElementById('adminCredRepCaja'), B = document.getElementById('adminCredRepCuerpo'); if (!caja || !B) return;
+      if (!esAdminSesionActual() || window.EPIC_TIENDA || (typeof TIENDA_SLUG !== 'undefined' && TIENDA_SLUG)) { caja.classList.add('hidden'); return; }
+      caja.classList.remove('hidden'); B.innerHTML = '<p class="text-gray-500"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Cargando…</p>';
+      let r = null; try { r = await llamarBackend('creditos_reporte', {}); } catch (e) { r = { ok: false, error: e.message }; }
+      if (!r || !r.ok) { credRep162 = null; B.innerHTML = '<p class="text-gray-400">' + (r && /Acción|accion|desconocid|no válid/i.test(String(r.error || '')) ? 'Necesita la Mary 5.42 (564).' : 'No se pudo cargar: ' + escaparHtml(String((r && r.error) || 'sin respuesta'))) + '</p>'; return; }
+      credRep162 = r; credRep162Pintar(); }
+    function credRep162Ver(f) { credRep162Filtro = f; credRep162Pintar(); }
+    function credRep162Pintar() { const B = document.getElementById('adminCredRepCuerpo'), r = credRep162; if (!B || !r) return; const R = r.resumen || {}, el = document.getElementById('adminCredRepEl');
+      if (el) el.textContent = 'Actualizado ' + credRep162Fecha(r.el) + ' · ' + (r.dias || 5) + ' días para pagar';
+      const tile = (v, t, cls) => '<div class="p-2.5 rounded-xl bg-gray-950/60 border border-gray-800 min-w-0"><p class="text-[10px] text-gray-400 truncate">' + t + '</p><p class="text-base font-black ' + cls + ' truncate">' + v + '</p></div>';
+      let h = '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' + tile(Number(R.aprobados) || 0, 'Con crédito', 'text-white') + tile(escaparHtml(formatoCOP(Number(R.deudaTotal) || 0)), 'Deuda total (' + (Number(R.conDeuda) || 0) + ')', 'text-violet-300')
+        + tile(Number(R.venceHoy) || 0, 'Vencen hoy', (Number(R.venceHoy) || 0) ? 'text-amber-300' : 'text-white') + tile(Number(R.vencidos) || 0, 'Vencidos', (Number(R.vencidos) || 0) ? 'text-red-300' : 'text-white') + '</div>';
+      const C = Array.isArray(r.clientes) ? r.clientes : [], n = (e) => C.filter((x) => x.estado === e).length;
+      const chip = (f, t, k) => '<button type="button" onclick="credRep162Ver(\'' + f + '\')" class="px-2.5 py-1 rounded-full border text-[11px] font-bold ' + (credRep162Filtro === f ? 'bg-violet-600 border-violet-500 text-white' : 'bg-gray-950/60 border-gray-700 text-gray-300') + '">' + t + ' <span class="opacity-70">' + k + '</span></button>';
+      h += '<div class="flex flex-wrap gap-1.5">' + chip('todos', 'Todos', C.length) + chip('por_vencer', 'Por vencer', n('por_vencer')) + chip('vencido', 'Vencidos', n('vencido')) + chip('en_plazo', 'En plazo', n('en_plazo')) + chip('retirado', 'Sin crédito', n('retirado')) + chip('al_dia', 'Al día', n('al_dia')) + '</div>';
+      const L = credRep162Filtro === 'todos' ? C : C.filter((x) => x.estado === credRep162Filtro);
+      h += '<div class="space-y-2">' + (L.length ? L.slice(0, 80).map((x) => { const e = CRED162_EST[x.estado] || ['—', 'border-gray-700 text-gray-300'], deuda = Number(x.deuda) || 0;
+        const plazo = deuda > 0 && x.estado !== 'retirado' ? (x.estado === 'vencido' ? 'Venció el ' + escaparHtml(credRep162Dia(x.venceEl)) : 'Le quedan <b class="text-white">' + escaparHtml(Number(x.diasQuedan) < 1 ? Math.max(1, Math.round(Number(x.diasQuedan) * 24)) + ' h' : String(x.diasQuedan).replace('.', ',') + ' días') + '</b> · vence el ' + escaparHtml(credRep162Dia(x.venceEl)))
+          : x.estado === 'retirado' ? 'Perdió el crédito el ' + escaparHtml(credRep162Dia(x.perdidoEl)) + (deuda > 0 ? ' · la deuda sigue' : ' · puede solicitarlo de nuevo') : 'Sin deuda';
+        const ult = [x.aviso5El ? '⏳ 5 días: ' + credRep162Fecha(x.aviso5El) : '', x.ultimoAvisoEl ? '🔔 ' + credRep162Fecha(x.ultimoAvisoEl) + (x.avisos ? ' (' + x.avisos + '/3)' : '') : '', x.avisoPerdidaEl ? '⏸ ' + credRep162Fecha(x.avisoPerdidaEl) : '', x.pagadoEl ? '🤝 pagó ' + credRep162Fecha(x.pagadoEl) : ''].filter(Boolean);
+        return '<div class="p-2.5 rounded-xl bg-gray-950/60 border border-gray-800 space-y-1"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-white font-bold truncate">' + escaparHtml(String(x.nombre || x.email || x.uid)) + '</p><p class="text-[10px] text-gray-500 truncate">' + escaparHtml(String(x.email || '')) + (x.whatsapp ? ' · ' + escaparHtml(String(x.whatsapp)) : '') + '</p></div>'
+          + '<span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black ' + e[1] + '">' + e[0] + '</span></div>'
+          + '<p class="text-gray-300">Cupo <b class="text-white">' + escaparHtml(formatoCOP(Number(x.cupo) || 0)) + '</b> · libre <b class="' + ((Number(x.libre) || 0) > 0 ? 'text-emerald-300' : 'text-gray-400') + '">' + escaparHtml(formatoCOP(Number(x.libre) || 0)) + '</b> · debe <b class="' + (deuda > 0 ? 'text-red-300' : 'text-emerald-300') + '">' + escaparHtml(formatoCOP(deuda)) + '</b>' + (x.desde ? ' desde el ' + escaparHtml(credRep162Dia(x.desde)) : '') + (x.postpago ? ' · a crédito por WhatsApp' : '') + '</p>'
+          + '<p class="text-gray-400">' + plazo + (x.reglaVieja && deuda > 0 && x.estado !== 'retirado' ? ' · <span class="text-gray-500">regla de antes (' + escaparHtml(String(x.diasLimite)) + ' días)</span>' : '') + '</p>' + (ult.length ? '<p class="text-[10px] text-gray-500">' + escaparHtml(ult.join(' · ')) + '</p>' : '') + '</div>'; }).join('') : '<p class="text-gray-500">Nadie en este grupo.</p>') + '</div>';
+      const S = Array.isArray(r.solicitudes) ? r.solicitudes : [], estS = { pendiente: 'text-amber-200', aprobada: 'text-emerald-300', rechazada: 'text-red-300' };
+      h += '<details class="rounded-xl border border-gray-800 bg-gray-950/40"' + ((Number(R.solicitudesPendientes) || 0) ? ' open' : '') + '><summary class="px-3 py-2 cursor-pointer text-white font-bold">📝 Solicitudes <span class="text-gray-400 font-normal">(' + S.length + (R.solicitudesPendientes ? ', ' + R.solicitudesPendientes + ' pendiente' + (R.solicitudesPendientes > 1 ? 's' : '') : '') + ')</span></summary><div class="px-3 pb-3 space-y-1.5">'
+        + (S.length ? S.slice(0, 60).map((s) => '<div class="flex items-start justify-between gap-2 border-t border-gray-800/70 pt-1.5"><div class="min-w-0"><p class="text-gray-200 truncate">' + escaparHtml(String(s.nombre || s.email || s.uid)) + '</p><p class="text-[10px] text-gray-500">' + escaparHtml(credRep162Fecha(s.creadoEl)) + (s.resueltoEl ? ' → ' + escaparHtml(credRep162Fecha(s.resueltoEl)) : '') + '</p></div>'
+          + '<div class="text-right shrink-0"><p class="text-white font-bold">' + escaparHtml(s.moneda === 'USD' ? s.monto + ' USD' : formatoCOP(Number(s.monto) || 0)) + '</p><p class="text-[10px] font-bold ' + (estS[s.estado] || 'text-gray-400') + '">' + escaparHtml(String(s.estado || '—')) + (s.aprobadoCop ? ' · ' + escaparHtml(formatoCOP(s.aprobadoCop)) : '') + '</p></div></div>').join('') : '<p class="text-gray-500">Sin solicitudes.</p>') + '<p class="text-[10px] text-gray-500 pt-1">Las pendientes se aprueban o rechazan en la caja de abajo.</p></div></details>';
+      const M = Array.isArray(r.mensajes) ? r.mensajes : [];
+      h += '<details class="rounded-xl border border-gray-800 bg-gray-950/40"><summary class="px-3 py-2 cursor-pointer text-white font-bold">💬 Mensajes de WhatsApp enviados <span class="text-gray-400 font-normal">(' + M.length + ')</span></summary><div class="px-3 pb-3 space-y-1.5">'
+        + (M.length ? M.slice(0, 100).map((m) => '<div class="border-t border-gray-800/70 pt-1.5"><div class="flex items-center justify-between gap-2"><p class="text-gray-200 truncate">' + escaparHtml(CRED162_TIPO[m.tipo] || CRED162_TIPO.otro) + ' · ' + escaparHtml(String(m.nombre || m.email || '')) + '</p><p class="text-[10px] shrink-0 ' + (m.ok ? 'text-emerald-300' : 'text-red-300') + '">' + (m.ok ? '✓ enviado' : '✗ ' + escaparHtml(String(m.motivo || 'no salió'))) + '</p></div>'
+          + '<p class="text-[10px] text-gray-500">' + escaparHtml(credRep162Fecha(m.el)) + '</p><p class="text-[10px] text-gray-400 line-clamp-2">' + escaparHtml(String(m.texto || '').replace(/\*/g, '')) + '</p></div>').join('') : '<p class="text-gray-500">Todavía no hay mensajes registrados (se registran desde la Mary 5.42).</p>') + '</div></details>';
+      const RG = Array.isArray(r.reglas) ? r.reglas : [];
+      h += '<details class="rounded-xl border border-gray-800 bg-gray-950/40"><summary class="px-3 py-2 cursor-pointer text-white font-bold">📜 Reglas del crédito</summary><ol class="px-3 pb-3 space-y-1 list-decimal list-inside text-gray-300">' + RG.map((t) => '<li>' + escaparHtml(String(t)) + '</li>').join('') + '</ol></details>';
+      B.innerHTML = h; }
     let credSolAdmin = [];
     async function credSolAdminCargar() { const L = document.getElementById('adminCredSolLista'); if (!L || !esAdminSesionActual()) return;
       try { const r = await llamarBackend('credito_solicitudes', {}); credSolAdmin = r && r.ok ? (r.lista || []) : []; } catch (e) { credSolAdmin = []; }
