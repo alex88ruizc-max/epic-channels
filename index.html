@@ -2651,6 +2651,12 @@
           <div id="tjLista" style="margin-top:8px"><p class="rb-sub">Ábrela para ver las tarjetas.</p></div>
           <p class="rb-sub">Solo tarjetas con los primeros 5 guardados (las anteriores, con solo los últimos 4, no salen aquí) y los IBAN de España. Cada cuenta cuenta con la última tarjeta que el robot le puso. Activa = con Prime y sin caída · Suspendida = con caída (las pausas no cuentan).</p>
         </details>
+        <details id="cbCaja" class="rb-card" ontoggle="if (this.open) cbCargar()">   <!-- 📜 u164 -->
+          <summary class="rb-t" style="cursor:pointer;list-style:none"><span>📜 Cambios</span><span class="rb-pill sky">quién prendió o apagó qué</span></summary>
+          <div id="cbFiltros" class="rb-chips"></div>
+          <div id="cbLista" style="margin-top:8px"><p class="rb-sub">Ábrela para ver los cambios.</p></div>
+          <p class="rb-sub">Últimos 50, solo lectura. «desconocido» = se cambió fuera del panel (un script o el robot) sin dejar nombre; «Mary sola» = Mary lo apagó por un motivo. Nunca se guardan contraseñas, tarjetas ni IBAN.</p>
+        </details>
         <div class="rb-card">
           <div class="rb-t"><span>🏠 Equipos y salidas</span><span class="rb-pill">nuevo</span></div>
           <div id="rbEquipos"><p class="rb-sub">Cargando…</p></div>
@@ -15232,7 +15238,14 @@
       document.querySelectorAll('[data-pc-uid]').forEach(i => { const n = parseInt(i.value, 10), u = i.getAttribute('data-pc-uid'); if (n > 0) cupos[u] = n; else delete cupos[u]; });
       const datos = { provHorarioActivo: !!(v('pcHorario') && v('pcHorario').checked), provHorarioDesde: (v('pcDesde') || {}).value || '08:00', provHorarioHasta: (v('pcHasta') || {}).value || '18:00', provCupoDia: (parseInt((v('pcCupo') || {}).value, 10) > 0 ? parseInt((v('pcCupo') || {}).value, 10) : 60), provCupos: cupos };   /* 📬 u163: vacío o 0 = 60 (como el servidor) */
       if (btn) btn.disabled = true;
-      try { const ref163 = db.collection('configuracion').doc('ajustes'); try { await ref163.update(datos); } catch (e1) { await ref163.set(datos, { merge: true }); }   /* 📬 u163: update REEMPLAZA provCupos (con set+merge, borrar la casilla dejaba el número viejo) */
+      try { const ref163 = db.collection('configuracion').doc('ajustes'), A0 = JSON.parse(JSON.stringify(ajustesGeneralesConfig || {})), C0 = (A0.provCupos && typeof A0.provCupos === 'object') ? A0.provCupos : {};   /* 📜 u164 */
+        const nomU = (u) => { const x = (window.usuariosAdminLista || []).find((z) => z && z.uid === u); return x ? String(x.nombre || x.email || u) : u; };
+        const lote164 = (modo) => { const Lc = pc164Lote(); if (modo === 'u') Lc.b.update(ref163, datos); else Lc.b.set(ref163, datos, { merge: true });
+          panelCambio(Lc, { campo: 'configuracion.ajustes.provCupoDia', antes: Number(A0.provCupoDia) > 0 ? Number(A0.provCupoDia) : 60, despues: datos.provCupoDia, donde: 'Proveedores · Límite diario de correos' });
+          Object.keys(Object.assign({}, C0, datos.provCupos)).forEach((u) => panelCambio(Lc, { campo: 'configuracion.ajustes.provCupos.' + u, antes: Number(C0[u]) > 0 ? Number(C0[u]) : 'el general', despues: Number(datos.provCupos[u]) > 0 ? Number(datos.provCupos[u]) : 'el general', donde: 'Proveedores · Límite diario · ' + nomU(u) }));
+          ['provHorarioActivo', 'provHorarioDesde', 'provHorarioHasta'].forEach((k) => panelCambio(Lc, { campo: 'configuracion.ajustes.' + k, antes: A0[k], despues: datos[k], donde: 'Proveedores · Horario' }));
+          return pc164Commit(Lc); };
+        try { await lote164('u'); } catch (e1) { await lote164('s'); }   /* 📬 u163: update REEMPLAZA provCupos (con set+merge, borrar la casilla dejaba el número viejo) */
         Object.assign(ajustesGeneralesConfig, datos); mostrarToast('Límites de correos guardados'); cupos163T = 0; try { pintarCuposProv(); } catch (e) { /* nada */ } }
       catch (e) { alert('No se pudo guardar: ' + (e.message || e)); } finally { if (btn) btn.disabled = false; }
     }
@@ -17658,6 +17671,68 @@
       return false;
     }
 
+    // 📜 u164 · ORDEN DE ALEX (3-dic): «debe estar un registro donde queden esos cambios». secretos/cambios_panel.c.<id> = { t, quien, donde, campo, antes, despues, motivo }.
+    //   La entrada va en el MISMO lote que el interruptor (pc164Lote → panelCambio → pc164Commit). La Mary 582 (vigía) anota lo que cambie por fuera
+    //   y no repite lo que ya anotó la página (mismo campo y mismo valor nuevo). Nunca contraseñas, claves, tarjetas ni IBAN. En las tiendas no anota nada.
+    let pc164N = 0;
+    function pc164Ref() { return db.collection('secretos').doc('cambios_panel'); }
+    function pc164Val(campo, v) {
+      if (/(pass|clave|contrase|llave|key|token|secret|tarjeta|card|iban|cvv|cvc)/i.test(String(campo || '')) || /(^|[._])pin$/i.test(String(campo || ''))) return 'cambió';
+      if (v === undefined || v === null || v === '') return '—';
+      let s = ''; try { s = typeof v === 'object' ? JSON.stringify(v) : String(v); } catch (e) { s = String(v); }
+      if (/\d{12,19}/.test(s.replace(/[\s.-]/g, '')) || /\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b/.test(s.toUpperCase().replace(/\s+/g, ''))) return 'cambió';
+      return s.slice(0, 160); }
+    function pc164Quien() { try { const u = (typeof auth !== 'undefined' && auth && auth.currentUser) || null; return String((u && (u.email || u.uid)) || 'panel').slice(0, 80); } catch (e) { return 'panel'; } }
+    function pc164Lote() { return { b: db.batch(), c: {} }; }
+    function panelCambio(L, o) {
+      if (window.EPIC_TIENDA || !L || !L.c || !o || !o.campo) return null; const campo = String(o.campo).slice(0, 120), a = pc164Val(campo, o.antes), d = pc164Val(campo, o.despues); if (a === d) return null;
+      const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + (pc164N++);
+      return (L.c[id] = { t: new Date().toISOString(), quien: pc164Quien(), donde: String(o.donde || 'Panel').slice(0, 80), campo: campo, antes: a, despues: d, motivo: String(o.motivo || '').slice(0, 200) }); }
+    async function pc164Commit(L) { if (L.c && Object.keys(L.c).length && !window.EPIC_TIENDA) L.b.set(pc164Ref(), { c: L.c }, { merge: true }); await L.b.commit(); if (L.c && Object.keys(L.c).length) cbDatos = null; return true; }
+    async function pc164Leer(ref, k) { try { const d = await ref.get(); return (d.exists && d.data()[k]) || {}; } catch (e) { return null; } }   // null = no se pudo leer (se anota contra lo último conocido)
+    function pc164EqNombre(i) { try { const q = rbEquiposLista().find((x) => String(x.i) === String(i)); return q ? String(q.nombre) : 'equipo ' + i; } catch (e) { return 'equipo ' + i; } }
+    function pc164Equipos(L, E0, eqs, motivo) { E0 = E0 || {}; Object.keys(eqs || {}).forEach((n) => { const e = eqs[n] || {}, x = E0[String(n)] || {};
+      Object.keys(e).forEach((k) => panelCambio(L, { campo: 'robots_vpn.crear.equipos.' + n + '.' + k, antes: x[k], despues: e[k], donde: 'Equipos y salidas · ' + pc164EqNombre(n), motivo: motivo })); }); }
+    // 📜 u164 · tarjeta «Cambios» (solo Alex, solo su tienda; una lectura al abrirla)
+    let cbDatos = null, cbTemaSel = 'todos', cbCargando = false;
+    const CB_TEMAS = [['todos', 'Todos'], ['crear', '🆕 Crear sola'], ['equipos', '🏠 Equipos'], ['corte', '✂️ Cortes'], ['paginas', '🌐 Páginas y VPN'], ['stock', '📦 Stock'], ['proveedores', '📬 Proveedores'], ['otros', 'Otros']];
+    function cbTema(c) { c = String(c || ''); return /^robots_amazon\.auto\./.test(c) ? 'crear' : /^robots_vpn\.crear\.(equipos|paises)/.test(c) ? 'equipos' : /^robots_amazon\.corte\.|^robots_cortes\./.test(c) ? 'corte'
+      : /^robots_amazon\.crear\.paginas|^robots_vpn\.pausa\./.test(c) ? 'paginas' : /^robots_amazon\.stockDestino\./.test(c) ? 'stock' : /^configuracion\.ajustes\.prov/.test(c) ? 'proveedores' : 'otros'; }
+    function cbEtiqueta(c, donde) { c = String(c || ''); let m;
+      const EQ = { dir: 'Dirección y Prime', crear: 'Crear', modo: 'Modo de crear', dirModo: 'Modo de dirección', esDir: '🇪🇸 Dirección España', esDirModo: '🇪🇸 Modo dirección España', esCrear: '🇪🇸 Crear España', esCrearModo: '🇪🇸 Modo crear España' };
+      if ((m = /^robots_vpn\.crear\.equipos\.(\d+)\.(\w+)$/.exec(c))) return pc164EqNombre(m[1]) + ' · ' + (EQ[m[2]] || m[2]);
+      if ((m = /^robots_vpn\.pausa\.(.+)$/.exec(c))) { let n = m[1]; try { n = pauNombre(m[1]); } catch (e) { /* nada */ } return 'Pausa de la VPN · ' + n; }
+      if ((m = /^configuracion\.ajustes\.provCupos\.(.+)$/.exec(c))) return 'Límite de correos · ' + (String(donde || '').split(' · ').pop() || m[1]);
+      const T = { 'robots_amazon.auto.activo': 'Crear sola', 'robots_amazon.auto.cadaMin': 'Crear sola · cada (min)', 'robots_amazon.auto.destino': 'Crear sola · sube a', 'robots_amazon.auto.topeDia': 'Crear sola · tope del día', 'robots_amazon.auto.topeAlex': 'Crear sola · tope',
+        'robots_amazon.corte.auto.activo': 'Corte Amazon automático', 'robots_amazon.corte.auto.porDia': 'Corte Amazon · por día', 'robots_cortes.auto.activo': 'Corte Netflix/Disney+ automático', 'robots_cortes.auto.soloPin': 'Corte Netflix/Disney+ · solo PIN',
+        'robots_amazon.crear.paginas': 'Página de creación', 'robots_vpn.crear.paises': 'Países de la VPN', 'robots_amazon.stockDestino.amazonprep': 'Stock de Colombia', 'robots_amazon.stockDestino.amazones': 'Stock de España',
+        'configuracion.ajustes.provCupoDia': 'Límite general de correos', 'configuracion.ajustes.provHorarioActivo': 'Horario de proveedores', 'configuracion.ajustes.provHorarioDesde': 'Horario de proveedores · desde', 'configuracion.ajustes.provHorarioHasta': 'Horario de proveedores · hasta' };
+      return T[c] || c; }
+    function cbValor(v) { v = String(v == null ? '—' : v); return v === 'true' ? '🟢 prendido' : v === 'false' ? '⚪ apagado' : v === 'sinvpn' ? 'Sin VPN' : v === 'alterna' ? 'Alterna' : v === 'vpn' ? 'VPN' : v; }
+    function cbFecha(x) { try { const d = new Date(x); return isNaN(d.getTime()) ? '' : d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
+    function cbElegir(b) { if (!b) return; cbTemaSel = String(b.getAttribute('data-cb-t') || 'todos'); cbPintar(); }
+    async function cbCargar(forzar) {
+      const L = document.getElementById('cbLista'); if (!L || window.EPIC_TIENDA || !esAdminSesionActual() || cbCargando) return false;
+      if (cbDatos && !forzar) { cbPintar(); return true; }
+      cbCargando = true; L.innerHTML = '<p class="rb-sub"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Leyendo cambios…</p>';
+      try { const d = await pc164Ref().get(), C = (d.exists && d.data().c) || {}; cbDatos = Object.keys(C).map((k) => Object.assign({ id: k }, C[k] || {})).filter((x) => x && x.campo); }
+      catch (e) { cbCargando = false; L.innerHTML = '<p class="rb-sub" style="color:#f87171">No pude leer los cambios: ' + escaparHtml(e.message || String(e)) + '</p>'; return false; }
+      cbCargando = false; cbPintar(); return true; }
+    function cbPintar() {
+      const L = document.getElementById('cbLista'), Fb = document.getElementById('cbFiltros'); if (!L || !cbDatos || window.EPIC_TIENDA || !esAdminSesionActual()) return;
+      const cuenta = {}; cbDatos.forEach((x) => { const t = cbTema(x.campo); cuenta[t] = (cuenta[t] || 0) + 1; });
+      if (Fb) Fb.innerHTML = CB_TEMAS.filter((t) => t[0] === 'todos' || cuenta[t[0]]).map((t) => '<button type="button" data-cb-t="' + t[0] + '" class="' + (cbTemaSel === t[0] ? 'a' : '') + '" onclick="cbElegir(this)">' + escaparHtml(t[1]) + ' <span style="opacity:.6">' + (t[0] === 'todos' ? cbDatos.length : cuenta[t[0]]) + '</span></button>').join('')
+        + '<button type="button" class="rb-btn mini s" onclick="cbCargar(true)">↻ Actualizar</button>';
+      const F = cbDatos.filter((x) => cbTemaSel === 'todos' || cbTema(x.campo) === cbTemaSel).sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')) || String(b.id).localeCompare(String(a.id))).slice(0, 50);
+      if (!F.length) { L.innerHTML = '<p class="rb-sub">' + (cbDatos.length ? 'Nada en este tema.' : 'Todavía no hay cambios anotados.') + '</p>'; return; }
+      const colQ = (q) => /^desconocido/.test(q) ? '#f59e0b' : /^Mary sola/.test(q) ? '#a78bfa' : /bot de Telegram/.test(q) ? '#38bdf8' : /script/.test(q) ? '#f472b6' : '#34d399';
+      L.innerHTML = '<div style="max-height:460px;overflow:auto;border:1px solid #1f2937;border-radius:12px">' + F.map((x, i) => {
+        const q = String(x.quien || 'desconocido');
+        return '<div style="padding:8px 10px;' + (i ? 'border-top:1px solid #1f2937;' : '') + 'overflow-wrap:anywhere">'
+          + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="color:#fff;font-size:12px">' + escaparHtml(cbEtiqueta(x.campo, x.donde)) + '</b><span class="rb-sub" style="margin:0;white-space:nowrap">' + escaparHtml(cbFecha(x.t)) + '</span></div>'
+          + '<div style="font-size:12px;margin-top:2px"><span style="color:#9ca3af">' + escaparHtml(cbValor(x.antes)) + '</span> <span style="color:#6b7280">→</span> <b style="color:#fde68a">' + escaparHtml(cbValor(x.despues)) + '</b></div>'
+          + '<div style="font-size:11px;margin-top:2px;color:#9ca3af">👤 <b style="color:' + colQ(q) + '">' + escaparHtml(q) + '</b>' + (x.donde ? ' · ' + escaparHtml(String(x.donde)) : '') + (x.motivo ? '<br><span style="color:#6b7280">' + escaparHtml(String(x.motivo)) + '</span>' : '') + '</div></div>'; }).join('') + '</div>'
+        + '<p class="rb-sub">' + F.length + (F.length === 1 ? ' cambio' : ' cambios') + (cbTemaSel === 'todos' ? '' : ' en este tema') + ' · más reciente arriba</p>'; }
     // 💳🏭 u153 · ORDEN DE ALEX (27-nov): «Acá me debe salir los primeros 5 números de la tarjeta y quién la creó». SOLO el dueño y SOLO en su tienda (robots: regla del 16-nov).
     //   rg.origen lo manda la Mary 5.07 solo al dueño. Nunca el número completo: primeros 5 + últimos 4, o IBAN …1234. Sin dato: «sin dato» (no se inventa).
     // 💳 u153 · sección «Tarjetas» (solo el dueño, solo en su tienda; lectura bajo demanda, nada periódico)
@@ -19297,10 +19372,11 @@
         try { renderizarCortes(); } catch (e2) { /* nada */ }   // 🤖 u151
       } catch (e) { g('ctaEstado').textContent = 'No pude leer el corte automático: ' + e.message; } }
     async function ctaSoloPinCambiar(ch) { const on = !!(ch && ch.checked);   // 🔑 u126 (Alex: «la opción de cambiar solo el pin»)
-      try { await ctaRef().set({ auto: { soloPin: on } }, { merge: true }); mostrarToast(on ? '🔑 Listo: el corte cambia solo el PIN y deja el nombre.' : '🔑 Listo: el corte vuelve a cambiar nombre y PIN.'); }
+      try { const Lc = pc164Lote(); Lc.b.set(ctaRef(), { auto: { soloPin: on } }, { merge: true }); panelCambio(Lc, { campo: 'robots_cortes.auto.soloPin', antes: !on, despues: on, donde: 'Corte automático Netflix/Disney+' }); await pc164Commit(Lc);   /* 📜 u164 */ mostrarToast(on ? '🔑 Listo: el corte cambia solo el PIN y deja el nombre.' : '🔑 Listo: el corte vuelve a cambiar nombre y PIN.'); }
       catch (e) { mostrarToast('❌ No se pudo cambiar: ' + e.message); if (ch) ch.checked = !on; } }
     async function ctaPrender(ch) { const on = !!(ch && ch.checked);
-      try { await ctaRef().set({ auto: on ? { activo: true, fallos: 0, pausaMotivo: '', ultimaEl: '' } : { activo: false, pausaMotivo: '' } }, { merge: true });
+      try { const Lc = pc164Lote(); Lc.b.set(ctaRef(), { auto: on ? { activo: true, fallos: 0, pausaMotivo: '', ultimaEl: '' } : { activo: false, pausaMotivo: '' } }, { merge: true });   /* 📜 u164 */
+        panelCambio(Lc, { campo: 'robots_cortes.auto.activo', antes: !on, despues: on, donde: 'Corte automático Netflix/Disney+' }); await pc164Commit(Lc);
         mostrarToast(on ? '✂️ Corte automático prendido. Empieza en unos minutos con el más vencido.' : '✂️ Corte automático apagado. Los cortes vuelven a ser a mano.'); }
       catch (e) { mostrarToast('❌ No se pudo cambiar: ' + e.message); if (ch) ch.checked = !on; } await ctaCargar(); }
     async function ctaBorrarErrores(id) {
@@ -20147,7 +20223,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u163';
+    const VERSION_PAGINA = '2026-11-12u164';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -33355,7 +33431,9 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     async function sdGuardar(robot, sel) {
       if (window.EPIC_TIENDA || !sel || !SD_DEF[robot]) return false; const v = String(sel.value || '');
       if (v && !/^[A-Za-z0-9_-]{1,80}$/.test(v)) return false;
-      try { await db.collection('secretos').doc('robots_amazon').set({ stockDestino: { [robot]: v ? v : firebase.firestore.FieldValue.delete() } }, { merge: true }); sdUlt[robot] = v;
+      try { const Lc = pc164Lote(), nomP = (id) => { if (!id) return 'Automático (' + SD_DEF[robot][1] + ')'; const p = (typeof catalogoUnificado !== 'undefined' && Array.isArray(catalogoUnificado) ? catalogoUnificado : []).find((x) => x && x.docId === id); return p ? String(p.nombre) : id; };   /* 📜 u164 */
+        Lc.b.set(db.collection('secretos').doc('robots_amazon'), { stockDestino: { [robot]: v ? v : firebase.firestore.FieldValue.delete() } }, { merge: true });
+        panelCambio(Lc, { campo: 'robots_amazon.stockDestino.' + robot, antes: nomP(String(sdUlt[robot] || '')), despues: nomP(v), donde: '¿A qué stock suben las cuentas del robot?' }); await pc164Commit(Lc); sdUlt[robot] = v;
         const nom = v ? String(sel.options[sel.selectedIndex].text) : SD_DEF[robot][1]; const n = document.getElementById('sdNota'); if (n) n.textContent = '✅ Guardado: las de ' + (robot === 'amazones' ? 'España' : 'Colombia') + ' suben a «' + nom + '».';
         mostrarToast('📦 Listo: las cuentas de ' + (robot === 'amazones' ? 'España' : 'Colombia') + ' suben a «' + nom + '».'); return true; }
       catch (e) { mostrarToast('❌ No se pudo guardar: ' + e.message); sdPintar(sdUlt); return false; } }
@@ -33576,7 +33654,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       catch (e) { mostrarToast('❌ No se pudo guardar la llave: ' + e.message); } }
     function pvcCadaTxt(m) { m = Number(m) || 60; return m < 60 ? m + ' min' : m === 60 ? 'hora' : (m / 60) + ' horas'; }
     async function pvcCadaCambiar() { const s = document.getElementById('pvcCada'), ch = document.getElementById('pvcAuto'), m = Math.max(15, Number(s && s.value) || 60), ref = db.collection('secretos').doc('robots_amazon');   // ⏱ u107: la frecuencia se guarda al cambiarla
-      try { await ref.set({ auto: { cadaMin: m } }, { merge: true }); const d = await ref.get(); pvcAutoPintar((d.exists && d.data().auto) || {}); mostrarToast('⏱ Frecuencia: una cada ' + pvcCadaTxt(m) + (ch && ch.checked ? '.' : ' (cuando lo prendas).')); } catch (e) { mostrarToast('❌ No se pudo guardar la frecuencia: ' + e.message); } }
+      try { const A0 = (await pc164Leer(ref, 'auto')) || {}, Lc = pc164Lote(); Lc.b.set(ref, { auto: { cadaMin: m } }, { merge: true }); panelCambio(Lc, { campo: 'robots_amazon.auto.cadaMin', antes: A0.cadaMin, despues: m, donde: 'Robot Amazon · Crear sola' }); await pc164Commit(Lc); const d = await ref.get();   /* 📜 u164 */ pvcAutoPintar((d.exists && d.data().auto) || {}); mostrarToast('⏱ Frecuencia: una cada ' + pvcCadaTxt(m) + (ch && ch.checked ? '.' : ' (cuando lo prendas).')); } catch (e) { mostrarToast('❌ No se pudo guardar la frecuencia: ' + e.message); } }
     function pvcAutoPintar(a) { a = a || {}; try { rbPrenderBtn(a); } catch (eRb) { /* nada */ }   /* 🤖 u146 */ const ch = document.getElementById('pvcAuto'), el = document.getElementById('pvcAutoEstado'); if (ch) ch.checked = a.activo === true; const sc = document.getElementById('pvcCada'); if (sc && a.cadaMin && [...sc.options].some((x) => x.value === String(Number(a.cadaMin)))) sc.value = String(Number(a.cadaMin)); if (!el) return;
       const hora = (t) => { try { return new Date(t).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
       const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }), n = a.dia === hoy ? (Number(a.creadasHoy) || 0) : 0;
@@ -33587,9 +33665,13 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       try { if (ch.checked) { const nombre = v('pvcNombre') || 'Amazon', pass = v('pvcPass'), url = v('pvcUrl').replace(/\/+$/, ''), destino = v('pvcDestino') || 'amazonfree';
           if (pass.length < 6) { ch.checked = false; return mostrarToast('❌ Escribe primero la contraseña de las cuentas (mínimo 6).'); }
           if (!PVC_URL_OK.test(url)) { ch.checked = false; return mostrarToast('❌ Revisa la página de Amazon.'); }
-          await ref.set({ crear: { nombre: nombre, pass: pass, url: url, destino: destino }, auto: { activo: true, cadaMin: Math.max(15, Number(v('pvcCada')) || 60), topeDia: 24, destino: destino, fallos: 0, pausaMotivo: '', prendidoEl: new Date().toISOString() } }, { merge: true });
+          const A0 = (await pc164Leer(ref, 'auto')) || {}, Lc = pc164Lote(), cada = Math.max(15, Number(v('pvcCada')) || 60);   /* 📜 u164: sin topeDia:24 (Alex no autorizó topes) · quién la prendió · entrada en el mismo lote */
+          Lc.b.set(ref, { crear: { nombre: nombre, pass: pass, url: url, destino: destino }, auto: { activo: true, cadaMin: cada, destino: destino, fallos: 0, pausaMotivo: '', prendidoEl: new Date().toISOString(), prendidoPor: pc164Quien() } }, { merge: true });
+          panelCambio(Lc, { campo: 'robots_amazon.auto.activo', antes: A0.activo === true, despues: true, donde: 'Robot Amazon · Crear sola' }); panelCambio(Lc, { campo: 'robots_amazon.auto.cadaMin', antes: A0.cadaMin, despues: cada, donde: 'Robot Amazon · Crear sola' }); panelCambio(Lc, { campo: 'robots_amazon.auto.destino', antes: A0.destino, despues: destino, donde: 'Robot Amazon · Crear sola' });
+          await pc164Commit(Lc);
           mostrarToast('🔁 Listo: el VPS crea una cuenta de Amazon cada ' + pvcCadaTxt(v('pvcCada')) + ' y la sube a ' + pvcNombreDestino(destino) + '.', 7000); }
-        else { await ref.set({ auto: { activo: false, pausaMotivo: '' } }, { merge: true }); mostrarToast('⏸ Creación automática apagada.'); }
+        else { const A0 = (await pc164Leer(ref, 'auto')) || {}, Lc = pc164Lote(); Lc.b.set(ref, { auto: { activo: false, pausaMotivo: '', apagadoPor: pc164Quien(), apagadoEl: new Date().toISOString() } }, { merge: true });   /* 📜 u164 */
+          panelCambio(Lc, { campo: 'robots_amazon.auto.activo', antes: A0.activo === true, despues: false, donde: 'Robot Amazon · Crear sola' }); await pc164Commit(Lc); mostrarToast('⏸ Creación automática apagada.'); }
         const d = await ref.get(); pvcAutoPintar((d.exists && d.data().auto) || {}); }
       catch (e) { ch.checked = !ch.checked; mostrarToast('❌ No se pudo guardar: ' + e.message); } }
     async function pvcGenerarCorreo() { const el = document.getElementById('pvcCorreo'); if (!el) return '';
@@ -33814,7 +33896,9 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       if (window.EPIC_TIENDA) return false;
       const eqs = {}; Object.keys(C.equipos).forEach((k) => { eqs[String(k)] = rbEqSal(C.equipos[k]); });   // u150: todos los equipos listados (0, 1, 2 y los extra); lo de otros no se borra (merge)
       const obj = { equipos: eqs, paises: C.paises.slice() };   // u148: cada equipo lleva dir, crear, modo y dirModo
-      try { await vpnRef().set({ crear: obj }, { merge: true }); vpnCasa.crear = obj; mostrarToast('🏠 Guardado: equipos y salidas para crear cuentas.'); }
+      try { const c0 = (await pc164Leer(vpnRef(), 'crear')) || (vpnCasa.crear || {}), Lc = pc164Lote(); Lc.b.set(vpnRef(), { crear: obj }, { merge: true });   /* 📜 u164: entrada en el mismo lote, contra lo que hay en la base */
+        pc164Equipos(Lc, c0.equipos, eqs); panelCambio(Lc, { campo: 'robots_vpn.crear.paises', antes: (Array.isArray(c0.paises) && c0.paises.length) ? c0.paises.join(', ') : 'Todos', despues: obj.paises.length ? obj.paises.join(', ') : 'Todos', donde: 'Equipos y salidas · VPN (Mullvad)' });
+        await pc164Commit(Lc); vpnCasa.crear = obj; mostrarToast('🏠 Guardado: equipos y salidas para crear cuentas.'); }
       catch (e) { mostrarToast('❌ No se pudo guardar: ' + e.message); }
       rbEquiposPintar(); return true;
     }
@@ -33850,7 +33934,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       else { const a = rbExtras().slice(); let k = a.findIndex((z) => z == null); if (k === -1) { a.push(ref); k = a.length - 1; } else a[k] = ref; d.equiposExtra = a; n = 3 + k; }
       C.equipos[n] = { dir: true, crear: true, modo: 'sinvpn', dirModo: 'sinvpn', esG: false };
       const eqs = {}; Object.keys(C.equipos).forEach((k) => { eqs[String(k)] = rbEqSal(C.equipos[k]); }); d.crear = { equipos: eqs, paises: C.paises.slice() };
-      try { await vpnRef().set(d, { merge: true }); }
+      try { const Lc = pc164Lote(); Lc.b.set(vpnRef(), d, { merge: true }); pc164Equipos(Lc, (vpnCasa.crear && vpnCasa.crear.equipos) || {}, { [n]: d.crear.equipos[String(n)] }, 'Agregar equipo: ' + ref.nombre); await pc164Commit(Lc); }   /* 📜 u164 */
       catch (e) { mostrarToast('❌ No se pudo agregar: ' + e.message); return false; }
       vpnCasa.par = true; vpnCasa.crear = d.crear; if (n === 1) vpnCasa.extra = ref; else if (n === 2) { vpnCasa.tercera = ref; vpnCasa.tercero = true; } else vpnCasa.eqExtra = d.equiposExtra;
       if (S) S.value = ''; mostrarToast('➕ Equipo agregado: ' + ref.nombre + '. El servidor lo enciende solo (hasta 5 min).'); rbEquiposPintar(); return true;
@@ -33864,7 +33948,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       if (i === 1) d.casasExtra = []; else if (i === 2) { d.casaTercera = null; d.tercero = false; }
       else { const a = rbExtras().slice(); if (!a[i - 3]) { rbQuitando = null; rbEquiposPintar(); return false; } a[i - 3] = null; d.equiposExtra = a; }
       if (del) d['crear.equipos.' + i] = del;   // para que un equipo nuevo en ese hueco no herede ajustes
-      try { await vpnRef().update(d); } catch (e) { mostrarToast('❌ No se pudo quitar: ' + e.message); rbQuitando = null; rbEquiposPintar(); return false; }
+      try { const Lc = pc164Lote(), e0 = ((vpnCasa.crear && vpnCasa.crear.equipos) || {})[String(i)] || {}, nomQ = pc164EqNombre(i); Lc.b.update(vpnRef(), d);   /* 📜 u164 */
+        if (del) Object.keys(e0).forEach((k) => panelCambio(Lc, { campo: 'robots_vpn.crear.equipos.' + i + '.' + k, antes: e0[k], despues: undefined, donde: 'Equipos y salidas · ' + nomQ, motivo: 'Quitar equipo' })); await pc164Commit(Lc); } catch (e) { mostrarToast('❌ No se pudo quitar: ' + e.message); rbQuitando = null; rbEquiposPintar(); return false; }
       if (i === 1) vpnCasa.extra = null; else if (i === 2) { vpnCasa.tercera = null; vpnCasa.tercero = false; } else vpnCasa.eqExtra = d.equiposExtra;
       if (vpnCasa.crear && vpnCasa.crear.equipos) delete vpnCasa.crear.equipos[String(i)];
       rbQuitando = null; mostrarToast('➖ Equipo quitado.'); rbEquiposPintar(); return true;
