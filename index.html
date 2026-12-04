@@ -2649,7 +2649,7 @@
             <button type="button" data-tj-o="reciente" class="a" onclick="tjElegir(this)">Más reciente</button><button type="button" data-tj-o="cantidad" onclick="tjElegir(this)">Más cuentas</button>
             <button type="button" class="rb-btn mini s" onclick="tjCargar(true)">↻ Actualizar</button></div>
           <div id="tjLista" style="margin-top:8px"><p class="rb-sub">Ábrela para ver las tarjetas.</p></div>
-          <p class="rb-sub">Solo tarjetas con los primeros 5 guardados (las anteriores, con solo los últimos 4, no salen aquí) y los IBAN de España. Cada cuenta cuenta con la última tarjeta que el robot le puso. Activa = con Prime y sin caída · Suspendida = con caída (las pausas no cuentan).</p>
+          <p class="rb-sub">Solo tarjetas con los primeros 5 guardados (las anteriores, con solo los últimos 4, no salen aquí) y los IBAN de España. Agrupadas por los primeros 5 (toca una fila para ver sus tarjetas «…1234»). Cada cuenta cuenta con la última tarjeta que el robot le puso. Viva = con Prime y sin caída · Suspendida = con caída (las pausas no cuentan).</p>
         </details>
         <details id="cbCaja" class="rb-card" ontoggle="if (this.open) cbCargar()">   <!-- 📜 u164 -->
           <summary class="rb-t" style="cursor:pointer;list-style:none"><span>📜 Cambios</span><span class="rb-pill sky">quién prendió o apagó qué</span></summary>
@@ -17736,7 +17736,7 @@
     // 💳🏭 u153 · ORDEN DE ALEX (27-nov): «Acá me debe salir los primeros 5 números de la tarjeta y quién la creó». SOLO el dueño y SOLO en su tienda (robots: regla del 16-nov).
     //   rg.origen lo manda la Mary 5.07 solo al dueño. Nunca el número completo: primeros 5 + últimos 4, o IBAN …1234. Sin dato: «sin dato» (no se inventa).
     // 💳 u153 · sección «Tarjetas» (solo el dueño, solo en su tienda; lectura bajo demanda, nada periódico)
-    let tjDatos = { datos: null, hoy: null }, tjPer = 'datos', tjOrden = 'reciente', tjCargando = false;
+    let tjDatos = { datos: null, hoy: null }, tjPer = 'datos', tjOrden = 'reciente', tjCargando = false, tjAbiertos = {};
     function tjElegir(b) { if (!b) return; const p = b.getAttribute('data-tj-p'), o = b.getAttribute('data-tj-o');
       document.querySelectorAll(p ? '#tjCaja [data-tj-p]' : '#tjCaja [data-tj-o]').forEach(x => x.classList.toggle('a', x === b));
       if (p) { tjPer = p; tjCargar(); } else { tjOrden = o; tjPintar(); } }
@@ -17751,22 +17751,36 @@
         tjDatos[per] = r; } catch (e) { tjCargando = false; if (tjPer !== per) { tjCargar(); return; } L.innerHTML = '<p class="rb-sub" style="color:#f87171">No pude leer las tarjetas: ' + escaparHtml(e.message) + '</p>'; return; }
       finally { tjCargando = false; }
       if (tjPer !== per) tjCargar(); else tjPintar(); }
+    // 💳 u165 · ORDEN DE ALEX (4-dic): agrupado por los PRIMEROS 5 («41105»): total, vivas, suspendidas y %; toca una fila para ver sus «…5094». IBAN aparte.
+    function tjGrupo(k) { k = String(k || ''); tjAbiertos[k] = !tjAbiertos[k];
+      document.querySelectorAll('#tjLista tr[data-tj-de="' + k + '"]').forEach(x => { x.style.display = tjAbiertos[k] ? '' : 'none'; });
+      const g = document.querySelector('#tjLista tr[data-tj-g="' + k + '"]'); if (g) { g.setAttribute('aria-expanded', tjAbiertos[k] ? 'true' : 'false'); const fl = g.querySelector('.tjFlecha'); if (fl) fl.textContent = tjAbiertos[k] ? '▾' : '▸'; } }
     function tjPintar() {
       const L = document.getElementById('tjLista'), r = tjDatos[tjPer]; if (!L || !r || window.EPIC_TIENDA || !esAdminSesionActual()) return;
       const f = x => { try { const d = new Date(x); return isNaN(d.getTime()) ? '' : d.toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
-      const nom = x => { const s = String(x || ''); const m = s.match(/^IBAN\D*(\d{4})$/); if (m) return 'IBAN …' + m[1]; const k = s.match(/^(\d{5})?\D*(\d{4})$/); return k ? (k[1] || '') + '…' + k[2] : '—'; };
-      const filas = (r.filas || []).slice().sort((a, b) => (a.es - b.es) || (tjOrden === 'cantidad' ? (b.n - a.n) || String(b.ult).localeCompare(String(a.ult)) : String(b.ult).localeCompare(String(a.ult))));
-      if (!filas.length) { L.innerHTML = '<p class="rb-sub">' + (tjPer === 'hoy' ? 'Hoy no se usó ninguna tarjeta en el robot.' : 'Todavía no hay tarjetas con los primeros 5 guardados.') + '</p>'; return; }
-      const col = p => p >= 50 ? '#f87171' : p >= 20 ? '#f59e0b' : '#34d399', t = r.total || {};
-      const fila = (x, tot) => `<tr style="border-top:1px solid #1f2937${tot ? ';background:#0b1220' : ''}"><td style="padding:5px 4px;text-align:left" class="font-mono">${tot ? '<b>' + escaparHtml(tot) + '</b>' : escaparHtml(nom(x.nom)) + (x.ult ? '<br><span class="rb-sub" style="margin:0">' + escaparHtml(f(x.ult)) + '</span>' : '')}</td><td>${x.n | 0}</td><td style="color:#34d399">${x.act | 0}</td><td style="color:#f87171">${x.sus | 0}${!tot && x.suspendidas && x.suspendidas.length ? '<br><span class="rb-sub" style="margin:0" title="' + escaparHtml(x.suspendidas.map(s => s.c + ' · ' + f(s.el)).join('\n')) + '">' + escaparHtml(f(x.suspendidas[x.suspendidas.length - 1].el).split(',')[0]) + '</span>' : ''}</td><td style="color:${col(Number(x.pct) || 0)};font-weight:800">${(Number(x.pct) || 0).toLocaleString('es-CO')} %</td></tr>`;
+      const fd = x => f(x).split(',')[0];
+      const parte = x => { const s = String(x || ''); const m = s.match(/^IBAN\D*(\d{4})$/); if (m) return { g: 'IBAN', u: m[1] }; const k = s.match(/^(\d{5})?\D*(\d{4})$/); return k ? { g: k[1] || 'sin', u: k[2] } : { g: 'sin', u: '' }; };
+      const todas = (r.filas || []).map(x => Object.assign({}, x, parte(x.nom), { es: !!x.es || parte(x.nom).g === 'IBAN' }));
+      if (!todas.length) { L.innerHTML = '<p class="rb-sub">' + (tjPer === 'hoy' ? 'Hoy no se usó ninguna tarjeta en el robot.' : 'Todavía no hay tarjetas con los primeros 5 guardados.') + '</p>'; return; }
+      const col = p => p >= 50 ? '#f87171' : p >= 20 ? '#f59e0b' : '#34d399', t = r.total || {}, pct = (s, n) => n ? Math.round(s * 1000 / n) / 10 : 0;
+      const G = {}; todas.forEach(x => { const k = x.es ? 'IBAN' : x.g; const g = G[k] || (G[k] = { k: k, es: x.es, n: 0, act: 0, sus: 0, ult: '', L: [] });
+        g.n += x.n | 0; g.act += x.act | 0; g.sus += x.sus | 0; if (String(x.ult || '') > g.ult) g.ult = String(x.ult || ''); g.L.push(x); });
+      const ord = (a, b) => tjOrden === 'cantidad' ? (b.n - a.n) || String(b.ult).localeCompare(String(a.ult)) : String(b.ult).localeCompare(String(a.ult)) || (b.n - a.n);
+      const grupos = Object.values(G).sort((a, b) => (a.es - b.es) || ((a.k === 'sin') - (b.k === 'sin')) || ord(a, b));
+      const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b), td = 'padding:7px 4px';
+      const nums = (x, neg) => `<td style="${td}">${x.n | 0}</td><td style="${td};color:#34d399">${x.act | 0}</td><td style="${td};color:#f87171">${x.sus | 0}</td><td style="${td};color:${col(pct(x.sus, x.n))};font-weight:800">${pct(x.sus, x.n).toLocaleString('es-CO')} %</td>`;
+      const filaG = g => { const ab = !!tjAbiertos[g.k], nom = g.es ? '🇪🇸 IBAN' : g.k === 'sin' ? 'sin inicio' : g.k;
+        return `<tr data-tj-g="${escaparHtml(g.k)}" tabindex="0" role="button" aria-expanded="${ab}" onclick="tjGrupo(this.getAttribute('data-tj-g'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tjGrupo(this.getAttribute('data-tj-g'))}" style="border-top:1px solid #1f2937;cursor:pointer">`
+          + `<td style="${td};text-align:left"><span class="tjFlecha" style="color:#9ca3af;display:inline-block;width:12px">${ab ? '▾' : '▸'}</span> <b class="font-mono" style="color:#fff;font-size:12px">${escaparHtml(nom)}</b><br><span class="rb-sub" style="margin:0 0 0 16px">${escaparHtml(pl(g.L.length, g.es ? 'IBAN' : 'tarjeta', g.es ? 'IBAN' : 'tarjetas'))}</span></td>` + nums(g) + '</tr>'
+          + g.L.slice().sort(ord).map(x => `<tr data-tj-de="${escaparHtml(g.k)}" style="${ab ? '' : 'display:none;'}background:#030712;border-top:1px solid #111827"><td style="${td};text-align:left;padding-left:20px"><span class="font-mono" style="color:#d1d5db">${escaparHtml(g.es ? 'IBAN …' + x.u : '…' + x.u)}</span>${x.ult ? '<br><span class="rb-sub" style="margin:0">' + escaparHtml(f(x.ult)) + '</span>' : ''}</td>`
+            + `<td style="${td}">${x.n | 0}</td><td style="${td};color:#34d399">${x.act | 0}</td><td style="${td};color:#f87171">${x.sus | 0}${x.suspendidas && x.suspendidas.length ? '<br><span class="rb-sub" style="margin:0" title="' + escaparHtml(x.suspendidas.map(s => s.c + ' · ' + f(s.el)).join('\n')) + '">' + escaparHtml(fd(x.suspendidas[x.suspendidas.length - 1].el)) + '</span>' : ''}</td><td style="${td};color:${col(pct(x.sus, x.n))}">${pct(x.sus, x.n).toLocaleString('es-CO')} %</td></tr>`).join(''); };
+      const nG = grupos.filter(g => !g.es).length, nI = grupos.filter(g => g.es).length;
       L.innerHTML = (r.datosDesde || r.ibanDesde ? `<p class="rb-sub tjDesde" style="margin:0 0 6px">📅 Hay datos desde el ${escaparHtml(r.datosDesde ? f(r.datosDesde) + ' (tarjetas con primeros 5)' : '—')}${r.ibanDesde ? ' · IBAN desde el ' + escaparHtml(f(r.ibanDesde)) : ''}</p>` : '') + `<div class="rb-g" style="grid-template-columns:repeat(4,1fr);margin-top:0"><div>Cuentas<b>${t.n | 0}</b></div><div>Activas<b style="color:#34d399">${t.act | 0}</b></div><div>Suspendidas<b style="color:#f87171">${t.sus | 0}</b></div><div>% susp.<b style="color:${col(Number(t.pct) || 0)}">${(Number(t.pct) || 0).toLocaleString('es-CO')} %</b></div></div>`
-        + `<div style="max-height:420px;overflow:auto;margin-top:8px;border:1px solid #1f2937;border-radius:12px"><table style="width:100%;font-size:11px;color:#d1d5db;text-align:center;border-collapse:collapse"><thead style="position:sticky;top:0;background:#111827"><tr><th style="padding:6px 4px;text-align:left">Tarjeta</th><th>Cuentas</th><th>Activas</th><th>Susp.</th><th>%</th></tr></thead><tbody>`
-        + (() => { const TJ = filas.filter(x => !x.es), ES = filas.filter(x => x.es), pl = (n, a, b) => n + ' ' + (n === 1 ? a : b), sub = (L) => { const o = L.reduce((a, x) => ({ n: a.n + (x.n | 0), act: a.act + (x.act | 0), sus: a.sus + (x.sus | 0) }), { n: 0, act: 0, sus: 0 }); o.pct = o.n ? Math.round(o.sus * 1000 / o.n) / 10 : 0; return o; };
-            const ambos = TJ.length && ES.length;
-            return TJ.map(x => fila(x)).join('') + (ambos ? fila(sub(TJ), 'Subtotal · ' + pl(TJ.length, 'tarjeta', 'tarjetas')) : '')
-              + (ES.length ? '<tr><td colspan="5" style="padding:6px 4px;text-align:left;font-weight:800;color:#fff">🇪🇸 España</td></tr>' + ES.map(x => fila(x)).join('') + (ambos ? fila(sub(ES), 'Subtotal · ' + pl(ES.length, 'IBAN', 'IBAN')) : '') : '')
-              + fila(t, 'Total · ' + (ambos ? pl(filas.length, 'tarjeta o IBAN', 'tarjetas e IBAN') : TJ.length ? pl(TJ.length, 'tarjeta', 'tarjetas') : pl(ES.length, 'IBAN', 'IBAN'))); })() + '</tbody></table></div>'
-        + `<p class="rb-sub">${escaparHtml(tjPer === 'hoy' ? 'Hoy' : 'Desde que hay datos')} · leído ${escaparHtml(f(r.el))}${r.sinSuspendidas ? ' · ⚠️ no pude leer las suspendidas' : ''}</p>`; }
+        + `<div style="max-height:460px;overflow:auto;margin-top:8px;border:1px solid #1f2937;border-radius:12px"><table class="tjAgrupada" style="width:100%;font-size:11px;color:#d1d5db;text-align:center;border-collapse:collapse"><thead style="position:sticky;top:0;background:#111827;z-index:1"><tr><th style="padding:6px 4px;text-align:left">Primeros 5</th><th>Total</th><th>Vivas</th><th>Susp.</th><th>%</th></tr></thead><tbody>`
+        + grupos.map(filaG).join('')
+        + `<tr style="border-top:1px solid #374151;background:#0b1220"><td style="${td};text-align:left"><b>Total</b><br><span class="rb-sub" style="margin:0">${escaparHtml([nG ? pl(nG, 'inicio', 'inicios') : '', nI ? pl(todas.filter(x => x.es).length, 'IBAN', 'IBAN') : ''].filter(Boolean).join(' · '))}</span></td><td style="${td};font-weight:800">${t.n | 0}</td><td style="${td};color:#34d399;font-weight:800">${t.act | 0}</td><td style="${td};color:#f87171;font-weight:800">${t.sus | 0}</td><td style="${td};color:${col(Number(t.pct) || 0)};font-weight:800">${(Number(t.pct) || 0).toLocaleString('es-CO')} %</td></tr>`
+        + '</tbody></table></div>'
+        + `<p class="rb-sub">${escaparHtml(tjPer === 'hoy' ? 'Hoy' : 'Desde que hay datos')} · ${escaparHtml(tjOrden === 'cantidad' ? 'más cuentas arriba' : 'más reciente arriba')} · leído ${escaparHtml(f(r.el))}${r.sinSuspendidas ? ' · ⚠️ no pude leer las suspendidas' : ''}</p>`; }
     function bcPonerOrigen(cont, rg) {
       if (!cont || !rg || !rg.origen || window.EPIC_TIENDA || !esAdminSesionActual()) return;
       const cab = cont.firstElementChild, h = bcHtmlOrigen(rg.origen);
@@ -20223,7 +20237,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u164';
+    const VERSION_PAGINA = '2026-11-12u165';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -35030,5 +35044,51 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
         cerrar(v); } catch (e) { /* nada */ } }, true);
     })();
   </script>
+<style id="hallmarkU165">
+/* 🎨 u165 · BLOQUE DE ESTILO (muestra Hallmark, 4-dic) · PENDIENTE DEL SÍ DE ALEX · para quitarlo: borrar este <style> completo (nada más depende de él).
+ * Solo CSS: 🌐 Mis dominios, 💳 Tarjetas y 💳 Créditos en el teléfono. No toca las tarjetas de robots ni sus casillas. */
+:root{--hm-meta:#9ca3af;--hm-activo:#047857;--hm-foco:#7dd3fc;--hm-violeta-foco:#c4b5fd;--hm-boton:#1f2937;--hm-boton-borde:#374151}
+#adminSecPrimevideo #tjCaja .rb-chips button{min-height:34px}
+#adminSecPrimevideo #tjCaja .rb-chips button.a{background:var(--hm-activo);border-color:var(--hm-activo)}
+#tjCaja button:focus-visible,#tjCaja summary:focus-visible,#tjLista tr[data-tj-g]:focus-visible{outline:2px solid var(--hm-foco);outline-offset:-2px}
+#tjLista table{table-layout:fixed;font-variant-numeric:tabular-nums}
+#tjLista th{white-space:nowrap;color:var(--hm-meta);font-weight:700;padding:8px 4px!important}
+#tjLista th:first-child{width:38%}
+#tjLista td{white-space:nowrap}
+#tjLista td:first-child{white-space:normal;overflow-wrap:anywhere}
+#tjLista .rb-g b{font-variant-numeric:tabular-nums}
+#tjLista .rb-g>div{padding:10px 6px!important}
+@media (max-width:520px){
+  #tjLista .rb-g{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #tjLista th:first-child{width:34%}
+  #tjLista th,#tjLista td{font-size:11px}
+  #tjLista th{padding:8px 2px!important;font-size:10.5px}
+  #tjLista td .rb-sub{font-size:10.5px}
+}
+#pdCuerpo table{font-variant-numeric:tabular-nums}
+#pdCuerpo thead tr{color:var(--hm-meta)!important}
+#pdCuerpo .text-gray-500{color:var(--hm-meta)!important}
+@media (max-width:520px){
+  #panelDominios .max-w-6xl.px-4{padding-left:12px;padding-right:12px}
+  #pdCuerpo .rounded-2xl.p-4{padding:12px!important}
+  #pdCuerpo table{font-size:11px}
+  #pdCuerpo table th{white-space:normal;line-height:1.15;vertical-align:bottom;padding-right:4px!important;font-size:10px;hyphens:auto;-webkit-hyphens:auto}
+  #pdCuerpo table td{padding-right:4px!important}
+  #pdCuerpo table td.font-mono{font-size:10.5px!important;white-space:nowrap}
+  #pdCuerpo table td span.block{font-size:9px!important}
+  #pdCuerpo table td span.rounded-full{padding:1px 5px!important;font-size:9.5px!important}
+  #pdCuerpo table td:last-child,#pdCuerpo table th:last-child{padding-right:0!important}
+}
+#adminCredRepCaja .text-gray-500{color:var(--hm-meta)!important}
+#adminCredRepCaja .text-\[10px\]{font-size:11px!important}
+#adminCredRepCuerpo>.space-y-2 p.truncate{white-space:normal;overflow-wrap:anywhere}
+#adminCredRepCaja>div:first-child>button{width:36px;height:36px;border-radius:10px;border:1px solid var(--hm-boton-borde);background:var(--hm-boton);display:inline-flex;align-items:center;justify-content:center}
+#adminCredRepCuerpo>.flex.flex-wrap>button{min-height:34px;padding-left:12px;padding-right:12px}
+#adminCredRepCuerpo>.grid>div{padding:12px!important}
+#adminCredRepCuerpo>.grid p.text-base{font-size:20px!important;line-height:1.2;font-variant-numeric:tabular-nums}
+#adminCredRepCuerpo>.space-y-2>div{padding:12px!important}
+#adminCredRepCuerpo summary{min-height:40px;display:flex;align-items:center;gap:6px}
+#adminCredRepCaja button:focus-visible,#adminCredRepCaja summary:focus-visible{outline:2px solid var(--hm-violeta-foco);outline-offset:2px}
+</style>
 </body>
 </html>
