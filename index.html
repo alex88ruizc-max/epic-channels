@@ -2690,6 +2690,12 @@
             <div class="flex gap-3 text-[12px] text-gray-200" style="margin:6px 0"><label class="cursor-pointer"><input type="radio" name="pgcModo" id="pgcModoAzar" value="azar" onchange="pgcModoCambio()" class="accent-amber-500"> 🎲 Al azar</label><label class="cursor-pointer"><input type="radio" name="pgcModo" id="pgcModoUna" value="una" onchange="pgcModoCambio()" class="accent-amber-500"> 1️⃣ Una sola</label></div>
             <select id="pgcUna" class="hidden w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none"></select>
             <div id="pgcLista" class="space-y-1 text-[12px]" style="margin-top:6px"></div>
+            <div id="pgcVia" class="hidden" style="margin-top:10px">   <!-- 🛒 u166 (Alex 4-dic): music · tienda Amazon · alternar -->
+              <div style="font-weight:800;color:#fff">🛒 ¿Por dónde se crea?</div>
+              <div class="flex flex-wrap gap-3 text-[12px] text-gray-200" style="margin:6px 0"><label class="cursor-pointer"><input type="radio" name="pgcVia" id="pgcViaMusic" value="music" class="accent-amber-500"> 🎵 Solo music</label><label class="cursor-pointer"><input type="radio" name="pgcVia" id="pgcViaAmazon" value="amazon" class="accent-amber-500"> 🛒 Solo tienda Amazon</label><label class="cursor-pointer"><input type="radio" name="pgcVia" id="pgcViaAlternar" value="alternar" class="accent-amber-500"> 🔁 Alternar</label></div>
+              <div id="pgcTiendas" class="space-y-1 text-[12px]"></div>
+              <p class="rb-sub">Alternar: una cuenta por music y la siguiente por la tienda de Amazon del mismo país (amazon.co.uk, amazon.de…). Solo usan la tienda los países comprobados; los demás siguen por music.</p>
+            </div>
             <button type="button" id="pgcGuardarBtn" onclick="pgcGuardar()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs" style="margin-top:8px">Guardar página</button>
             <p id="pgcNota" class="rb-sub"></p>
             <p class="rb-sub">Al azar: cada cuenta sale por una página distinta y pasan todas antes de repetir. Solo entran las comprobadas. Números de los últimos 7 días.</p>
@@ -20237,7 +20243,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u165';
+    const VERSION_PAGINA = '2026-11-12u167';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -30267,11 +30273,15 @@ async function pintarPanelWa() {
       const f = x => { try { return new Date(x).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
       const hall = [];
       (misComprasPerfilCache || []).forEach(c => { String(c.credenciales || '').split('\n').forEach(l => { const lin = l.trim(); if (lin && lin.toLowerCase().includes(q)) hall.push({ c: c, lin: lin }); }); });
+      if (!hall.length) { try {   // 🔄 u167: una cuenta REEMPLAZADA por garantía → se muestra la que tiene hoy, con el aviso
+        const vieja = (() => { for (const c of (misComprasPerfilCache || [])) for (const r of (Array.isArray(c.reemplazos) ? c.reemplazos : [])) { const a = correoDeU167(r && r.anterior); if (a && a.includes(q)) return a; } return ''; })();
+        const h = vieja ? buscarCompraDeCorreoU167(vieja) : null, cN = h && h.rp ? misComprasPerfilCache[h.idx] : null;
+        if (cN) { const lin = String(cN.credenciales || '').split('\n').map(l => l.trim()).filter(l => l.toLowerCase().includes(h.correo))[0] || h.correo; hall.push({ c: cN, lin: lin, rp: h.rp }); } } catch (e) { /* nada */ } }
       // también las cuentas asignadas (Netflix, etc.) que ya están en pantalla
       const enPantalla = Array.from(document.querySelectorAll('#perfilSecCuentas *')).filter(el => el.children.length === 0 && String(el.textContent || '').toLowerCase().includes(q) && !el.closest('#resultadoMiCuenta') && el.id !== 'buscadorMisCuentas');
       if (!hall.length && !enPantalla.length) { box.innerHTML = '<p class="text-[11px] text-gray-500 px-1">No encontré esa cuenta entre las tuyas.</p>'; return; }
       box.innerHTML = hall.slice(0, 5).map((h, i) => { const c = h.c, p = h.lin.split(/[:|;]/), correo = p[0] || h.lin, clave = p.slice(1).join(':');
-        return `<div class="p-3 rounded-2xl bg-gray-900 border border-emerald-500/40">
+        return `<div class="p-3 rounded-2xl bg-gray-900 border border-emerald-500/40">${h.rp ? '<p class="text-[12px] font-bold text-emerald-300 mb-1">🔄 Esta cuenta se te cambió por garantía' + (fechaCortaU167(h.rp.fecha) ? ' el ' + escaparHtml(fechaCortaU167(h.rp.fecha)) : '') + '. Usa esta 👇</p>' : ''}
           <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300">${escaparHtml(c.productoNombre || 'Cuenta')}</p>
           <p class="font-mono text-sm text-white break-all mt-1">${escaparHtml(correo)}</p>
           ${clave ? `<p class="font-mono text-xs text-gray-300 break-all">Clave: ${escaparHtml(clave)}</p>` : ''}
@@ -30394,6 +30404,7 @@ async function pintarPanelWa() {
               </div>
               <div data-garantia-idx="${idx}">${renderTarjetaGarantia(idx)}</div>
               <div class="bg-gray-800/90 border border-gray-700 rounded-xl p-3 font-mono text-xs text-gray-200 select-all leading-relaxed">${lineasVista}</div>
+              ${htmlReemplazosU167(c)}
               ${esNfC ? htmlGuiaNetflix(false) : ''}
               ${esNfC ? htmlAvisoNetflixDispositivo() : ''}
               ${!esNfC && tieneCorreoPropio(c.credenciales) ? `<button type="button" onclick="verCodigoDominioCompra(${idx}, this)" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-black flex items-center justify-center gap-1.5">📩 Ver código de Amazon</button><div id="codDom_${idx}" class="hidden"></div>` : ''}
@@ -32053,20 +32064,52 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       prime: { t: '<span style="font-weight:900;font-size:14px;letter-spacing:.2px;white-space:nowrap"><span style="position:relative;color:#1A98FF">prime<span style="position:absolute;left:3px;right:1px;bottom:-5px;height:6px;border-bottom:2.5px solid #FF9900;border-radius:0 0 50% 50%"></span></span><span style="color:#fff"> video</span></span>', b: 'rgba(26,152,255,.45)', g: 'rgba(26,152,255,.14)' },
       otra: { t: '', b: 'rgba(56,189,248,.40)', g: 'rgba(56,189,248,.10)' } };
     function marcaAlqClave(a) { const p = plataformaNf(a).toLowerCase(); return /netflix/.test(p) ? 'netflix' : /disney/.test(p) ? 'disney' : /prime|amazon/.test(p) ? 'prime' : 'p_' + p.replace(/[^a-z0-9]/g, ''); }
+    // 🔄 u167 · CASO MONICA (4-dic): una cuenta REEMPLAZADA por garantía sale del texto de la compra (credenciales), pero sigue siendo de su compra:
+    //    la cadena de reemplazos (car… → art… → …) lleva siempre a la cuenta que tiene HOY. Nada se lee de más: todo está en la compra ya cargada.
+    function correoDeU167(x) { const m = String(x || '').toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/); return m ? m[0] : ''; }
+    function cadenaReemplazoU167(c, correo) { correo = correoDeU167(correo); const R = Array.isArray(c && c.reemplazos) ? c.reemplazos : []; if (!correo || !R.length) return null;
+      let act = correo, f = '', pasos = 0; const vistos = {}; vistos[correo] = 1;
+      while (pasos < 10) { const r = R.filter(x => x && correoDeU167(x.anterior) === act).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')))[0]; if (!r) break;
+        const n = correoDeU167(r.nueva); if (!n || vistos[n]) break; if (!f) f = String(r.fecha || ''); vistos[n] = 1; act = n; pasos++; }
+      return pasos ? { anterior: correo, nueva: act, fecha: f } : null; }
+    function fechaCortaU167(f) { try { const t = Date.parse(f); if (!t) return ''; const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t)).split('-'); return d[2] + '/' + d[1]; } catch (e) { return ''; } }
+    // ¿de qué compra es este correo? { idx, correo (el que tiene hoy), rp (reemplazo) } · fuera = está en la compra pero ya no entre sus cuentas (sin reemplazo)
+    function buscarCompraDeCorreoU167(correo) { correo = correoDeU167(correo); const C = misComprasPerfilCache || []; if (!correo) return null;
+      let idx = C.findIndex(c => String((c && c.credenciales) || '').toLowerCase().indexOf(correo) !== -1);
+      if (idx >= 0) return { idx: idx, correo: correo, rp: null };
+      for (let i = 0; i < C.length; i++) { const rp = cadenaReemplazoU167(C[i], correo); if (rp) { const j = C.findIndex(c => String((c && c.credenciales) || '').toLowerCase().indexOf(rp.nueva) !== -1); return j >= 0 ? { idx: j, correo: rp.nueva, rp: rp } : { idx: i, correo: correo, rp: null, fuera: true }; } }   // la nueva ya no está en ninguna compra (p. ej. devolución): «fuera», sin nombrarla
+      idx = C.findIndex(c => (Array.isArray(c && c.correos) ? c.correos : []).concat((Array.isArray(c && c.cuentasInfo) ? c.cuentasInfo : []).map(x => x && x.e)).some(e => correoDeU167(e) === correo));
+      return idx >= 0 ? { idx: idx, correo: correo, rp: null, fuera: true } : null; }
+    // ✍️ u167: si lo escrito no está tal cual, el correo de SUS compras más parecido (hasta 2 letras de diferencia, y uno solo) — caso Monica: «dani.morales» que «no salía»
+    function parecidoU167(correo) { correo = correoDeU167(correo); if (!correo) return ''; const T = {};
+      (misComprasPerfilCache || []).forEach(c => { (String((c && c.credenciales) || '').match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) || []).concat(Array.isArray(c && c.correos) ? c.correos : []).concat((Array.isArray(c && c.reemplazos) ? c.reemplazos : []).map(r => r && r.anterior)).forEach(e => { e = correoDeU167(e); if (e) T[e] = 1; }); });
+      const dist = (x, y) => { if (Math.abs(x.length - y.length) > 2) return 9; let p = Array.from({ length: y.length + 1 }, (_, j) => j); for (let i = 1; i <= x.length; i++) { const q = [i]; for (let j = 1; j <= y.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); p = q; } return p[y.length]; };
+      let mej = '', dm = 3, emp = false; Object.keys(T).forEach(e => { const d = dist(correo, e); if (d < dm) { dm = d; mej = e; emp = false; } else if (d === dm) emp = true; });
+      return mej && !emp && dm <= 2 ? mej : ''; }
+    function avisoReemplazoU167(rp) { if (!rp) return ''; const f = fechaCortaU167(rp.fecha);
+      return '<div class="mt-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40"><p class="text-[12px] font-bold text-emerald-300">🔄 Esta cuenta se te cambió por garantía' + (f ? ' el ' + escaparHtml(f) : '') + '. Usa esta 👇</p><p class="font-mono text-[13px] text-white break-all mt-0.5">' + escaparHtml(rp.nueva) + '</p></div>'; }
+    function htmlReemplazosU167(c) { const R = Array.isArray(c && c.reemplazos) ? c.reemplazos : []; if (!R.length) return '';
+      const L = R.slice().sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || ''))).map(r => { const a = correoDeU167(r && r.anterior), n = correoDeU167(r && r.nueva); if (!a || !n) return '';
+        const f = fechaCortaU167(r.fecha); return '<p class="text-[10.5px] text-gray-500 break-all">🔄 <span class="line-through">' + escaparHtml(a) + '</span> → <span class="text-gray-300">' + escaparHtml(n) + '</span>' + (f ? ' · garantía ' + escaparHtml(f) : '') + '</p>'; }).filter(Boolean);
+      return L.length ? '<div class="px-1 -mt-1 space-y-0.5">' + L.join('') + '</div>' : ''; }
     // 🔎 u57 (Alex: «Amazon son muchísimos correos: arriba un buscador, coloque el correo y le dé buscar código»)
     async function amzBuscarCodigoMis() {
       const inp = document.getElementById('mcAmzCorreo'), box = document.getElementById('mcAmzRes'); if (!inp || !box) return;
-      const m = String(inp.value || '').trim().toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/), msg = (t, c) => { box.innerHTML = '<p class="text-[12px] mt-2 ' + (c || 'text-amber-300') + '">' + t + '</p>'; };
+      let aviso = '';   // 🔄 u167: si buscó una cuenta reemplazada, arriba va el aviso y abajo la NUEVA
+      const m = String(inp.value || '').trim().toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/), msg = (t, c) => { box.innerHTML = aviso + '<p class="text-[12px] mt-2 ' + (c || 'text-amber-300') + '">' + t + '</p>'; };
       if (!m) return msg('Pega el correo de la cuenta (ej: nombre@dominio.com).');
-      const correo = m[0], idx = (misComprasPerfilCache || []).findIndex(c => String((c && c.credenciales) || '').toLowerCase().indexOf(correo) !== -1);
-      if (idx < 0) return msg('Ese correo no aparece en tus compras 🤔 Revísalo bien.');
+      let h = buscarCompraDeCorreoU167(m[0]), avisoP = '';
+      if (!h) { const pq = parecidoU167(m[0]); if (pq) { h = buscarCompraDeCorreoU167(pq); if (h) avisoP = '<p class="text-[11.5px] text-amber-300 mt-2">✍️ Escribiste <b class="break-all">' + escaparHtml(m[0]) + '</b>; en tus compras está <b class="break-all">' + escaparHtml(pq) + '</b> 👇</p>'; } }   // ✍️ u167: un error al escribir no esconde su cuenta
+      if (!h) return msg('Ese correo (<b class="break-all">' + escaparHtml(m[0]) + '</b>) no aparece en tus compras 🤔 Revísalo bien.');
+      aviso = avisoP; if (h.fuera) { const cF = misComprasPerfilCache[h.idx] || {}; return msg('Esa cuenta es de tu compra' + (cF.fecha ? ' del ' + escaparHtml(fechaCortaU167(cF.fecha)) : '') + (cF.productoNombre ? ' de ' + escaparHtml(cF.productoNombre) : '') + ', pero ya no está entre sus cuentas activas 🤔 Escríbenos por WhatsApp y la revisamos.'); }
+      const correo = h.correo, idx = h.idx; aviso = avisoP + avisoReemplazoU167(h.rp);
       if (!tieneCorreoPropio(correo)) return msg('Ese correo es de Hotmail/Gmail: su código le llega a ese mismo correo, no a nuestra bandeja. Ábrelo allá.');
-      const c = misComprasPerfilCache[idx]; box.innerHTML = '<p class="text-[12px] text-gray-400 mt-2"><i class="fa-solid fa-spinner fa-spin"></i> Buscando el código de ' + escaparHtml(correo) + '…</p>';
+      const c = misComprasPerfilCache[idx]; box.innerHTML = aviso + '<p class="text-[12px] text-gray-400 mt-2"><i class="fa-solid fa-spinner fa-spin"></i> Buscando el código de ' + escaparHtml(correo) + '…</p>';
       try { const r = await llamarBackend('codigo_dominio', { compraId: c.id || c.docId || c.compraId, correo: correo });
         if (!r || !r.ok) return msg(escaparHtml((r && r.error) || 'No se pudo.'));
         const L = (r.codigos || []).filter(x => !x.correo || x.correo === correo);
         if (!L.length) return msg('⏳ Aún no llega ningún código de ' + escaparHtml(correo) + '. Pídelo en Amazon y toca <b>Buscar código</b> otra vez en unos 30 segundos.', 'text-gray-300');
-        box.innerHTML = L.slice(0, 2).map(x => `<div class="mt-2 p-2.5 rounded-xl bg-gray-900/80 border border-sky-500/40 flex items-center gap-2"><div class="min-w-0 flex-1"><p class="font-mono font-black text-2xl tracking-[0.25em] text-sky-300">${escaparHtml(x.codigo)}</p><p class="text-[10px] text-gray-500 truncate">${escaparHtml(correo)}${x.fecha ? ' · ' + escaparHtml(new Date(x.fecha).toLocaleString('es-CO', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })) : ''}</p></div><button type="button" onclick="copiarTexto('${escaparJsAttr(x.codigo)}', this, 'Código')" class="shrink-0 px-3 py-2 rounded-lg bg-sky-500 text-black text-[11px] font-black"><i class="fa-solid fa-copy mr-1"></i>Copiar</button></div>`).join('');
+        box.innerHTML = aviso + L.slice(0, 2).map(x => `<div class="mt-2 p-2.5 rounded-xl bg-gray-900/80 border border-sky-500/40 flex items-center gap-2"><div class="min-w-0 flex-1"><p class="font-mono font-black text-2xl tracking-[0.25em] text-sky-300">${escaparHtml(x.codigo)}</p><p class="text-[10px] text-gray-500 truncate">${escaparHtml(correo)}${x.fecha ? ' · ' + escaparHtml(new Date(x.fecha).toLocaleString('es-CO', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })) : ''}</p></div><button type="button" onclick="copiarTexto('${escaparJsAttr(x.codigo)}', this, 'Código')" class="shrink-0 px-3 py-2 rounded-lg bg-sky-500 text-black text-[11px] font-black"><i class="fa-solid fa-copy mr-1"></i>Copiar</button></div>`).join('');
       } catch (e) { msg(escaparHtml(e.message || 'Error')); } }
     // 🔑 u57: el botón de código sale para TODOS tus dominios (antes solo @epicstreaming.vip); el servidor confirma que el correo es tuyo
     function tieneCorreoPropio(cred) { return /@(?!(?:gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|proton|protonmail|aol|gmx|zoho)\.)[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(String(cred || '')); }
@@ -33419,16 +33462,29 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
         const et = !p.puede ? ' <span class="text-gray-500">· por comprobar</span>' : p.estado === 'espana' ? ' <span class="text-sky-300">· España: usa el bloque 🇪🇸 del equipo</span>' + (r.esSinEquipo ? ' <span class="text-amber-300">· ningún equipo tiene «Crear España»: no sale</span>' : '') : '';
         return '<label class="flex items-start gap-2 ' + (p.puede ? 'text-gray-200 cursor-pointer' : 'text-gray-500') + '"><input type="checkbox" data-pgc="' + escaparHtml(p.host) + '"' + (p.puede ? '' : ' disabled') + (p.puede && lista.indexOf(p.host) !== -1 ? ' checked' : '') + ' class="mt-0.5 w-4 h-4 accent-amber-500"><span><b class="' + (p.puede ? 'text-white' : '') + '">' + escaparHtml(p.host) + '</b>' + et + '<br><span class="text-[11px] text-gray-400">' + escaparHtml(num) + '</span></span></label>'; }).join('');
       document.getElementById('pgcNota').textContent = r.hay ? '' : 'Hoy sale todo por ' + (r.hoy || 'la página de arriba') + '. Elige y toca Guardar para usar esto.';
-      pgcModoCambio(); B.classList.remove('hidden'); }
+      pgcModoCambio(); pgcViaPintar(r); B.classList.remove('hidden'); }   /* 🛒 u166 */
+    // 🛒 u166 · ¿POR DÓNDE SE CREA? (Alex 4-dic): music · tienda Amazon del mismo país · alternar. Sin la Mary 596 (r.via / r.tiendas no vienen) el bloque queda oculto.
+    function pgcViaPintar(r) { const V = document.getElementById('pgcVia'); if (!V) return;
+      if (!r || typeof r.via !== 'string' || !Array.isArray(r.tiendas)) { V.classList.add('hidden'); return; }
+      const via = r.via === 'amazon' || r.via === 'alternar' ? r.via : 'music', N = r.numeros || {};
+      [['music', 'pgcViaMusic'], ['amazon', 'pgcViaAmazon'], ['alternar', 'pgcViaAlternar']].forEach((p) => { const x = document.getElementById(p[1]); if (x) x.checked = via === p[0]; });
+      const T = r.tiendas.filter((t) => t && /^www\.amazon\./.test(String(t.host || ''))), ok = T.filter((t) => t.puede), no = T.filter((t) => !t.puede);
+      document.getElementById('pgcTiendas').innerHTML = (ok.length ? ok.map((t) => { const n = N[String(t.host).replace(/^www\./, '')] || {}, num = n.ordenes ? (Number(n.creadas) || 0) + ' creadas · ' + (Number(n.captcha) || 0) + ' CAPTCHA · ' + (Number(n.suspendidas) || 0) + ' suspendidas' : 'sin órdenes en 7 días';
+          return '<div class="text-gray-200">✅ <b class="text-white">' + escaparHtml(String(t.host).replace(/^www\./, '')) + '</b> <span class="text-emerald-300">· comprobada</span><br><span class="text-[11px] text-gray-400">' + escaparHtml(num) + '</span></div>'; }).join('')
+          : '<div class="text-amber-300">Todavía ninguna tienda comprobada: mientras tanto todo sale por music.</div>') +
+        (no.length ? '<div class="text-gray-500">Por comprobar: ' + no.map((t) => escaparHtml(String(t.host).replace(/^www\./, ''))).join(' · ') + '</div>' : '');
+      V.classList.remove('hidden'); }
+    function pgcViaElegida() { const V = document.getElementById('pgcVia'); if (!V || V.classList.contains('hidden')) return '';
+      const x = document.querySelector('#pgcVia input[name="pgcVia"]:checked'); return x && /^(music|amazon|alternar)$/.test(x.value) ? x.value : ''; }
     function pgcModoCambio() { const una = !!(document.getElementById('pgcModoUna') || {}).checked, s = document.getElementById('pgcUna'); if (s) s.classList.toggle('hidden', !una); }
     async function pgcCargar() { if (window.EPIC_TIENDA || !document.getElementById('pgcBloque')) return false; let r = null;
       try { r = await llamarBackend('amz_crear_paginas', { op: 'leer' }); } catch (e) { r = null; } pgcPintar(r); return !!(r && r.ok); }
     async function pgcGuardar() { if (window.EPIC_TIENDA || !pgcUlt) return false;
       const modo = document.getElementById('pgcModoAzar').checked ? 'azar' : 'una', una = String(document.getElementById('pgcUna').value || ''), lista = [...document.querySelectorAll('#pgcLista input[data-pgc]')].filter((x) => x.checked && !x.disabled).map((x) => x.getAttribute('data-pgc'));
       if (modo === 'azar' && !lista.length) { mostrarToast('❌ Marca al menos una página.'); return false; }
-      let r = null; try { r = await llamarBackend('amz_crear_paginas', { op: 'guardar', modo: modo, una: una, lista: lista }); } catch (e) { r = { ok: false, error: e.message }; }
+      const via = pgcViaElegida(); let r = null; try { r = await llamarBackend('amz_crear_paginas', Object.assign({ op: 'guardar', modo: modo, una: una, lista: lista }, via ? { via: via } : {})); }   /* 🛒 u166 */ catch (e) { r = { ok: false, error: e.message }; }
       if (!r || !r.ok) { mostrarToast('❌ ' + ((r && r.error) || 'No se pudo guardar la página.')); return false; }
-      pgcPintar(r); mostrarToast(modo === 'azar' ? '🎲 Listo: cada cuenta sale por una página al azar (' + lista.length + ').' : '1️⃣ Listo: todas salen por ' + una + '.'); return true; }
+      pgcPintar(r); mostrarToast((modo === 'azar' ? '🎲 Listo: cada cuenta sale por una página al azar (' + lista.length + ').' : '1️⃣ Listo: todas salen por ' + una + '.') + (via === 'amazon' ? ' 🛒 Por la tienda Amazon del país (las comprobadas).' : via === 'alternar' ? ' 🔁 Alternando music / tienda Amazon.' : '')); return true; }   /* 🛒 u166 */
     const PVC_URL_OK = /^https:\/\/([a-z0-9-]+\.)*amazon\.(it|com|es|de|fr|co\.uk|com\.mx|com\.br)(\/[^\s]*)?$/i;
     // 📦 u151 (Alex, 26-nov): destino del stock por tipo de robot. Guarda en secretos/robots_amazon.stockDestino[robot] (amazonprep = Colombia, amazones = España);
     //    la Mary 4.79 lo lee en amzStockDestinoDe_. Vacío = «Automático» (Colombia: Prime Video; España: Prime Video Económico), como ya funciona hoy.
