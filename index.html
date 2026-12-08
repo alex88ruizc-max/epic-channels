@@ -2725,6 +2725,11 @@
               <div class="flex items-center justify-between"><div style="font-weight:800;color:#fff">🧠 Rotación que aprende</div><label class="text-[12px] text-gray-200 cursor-pointer"><input type="checkbox" id="pgcAprendeOn" onchange="pgcAprendeOnOff(this.checked)" class="accent-amber-500"> encendida</label></div>
               <p class="rb-sub">Las páginas que crean más reciben más turnos; ninguna llega a cero (10 % al azar). 3 CAPTCHA seguidos = ⏸ 8 h. Pide celular sin correo = 🚫 apagada.</p>
               <div id="pgcRanking" class="space-y-1 text-[12px]" style="margin-top:6px"></div>
+              <div id="pgcSolas" class="hidden" style="margin-top:6px">   <!-- 🧯 u173 (Alex 8-dic): Free que se caen solas recién creadas -->
+                <div class="text-[12px] text-white" style="font-weight:800">🧯 Caen solas por salida de creación <span class="text-gray-400" style="font-weight:400">(14 días)</span></div>
+                <p class="rb-sub">Cuentas creadas que Amazon suspendió en menos de 24 h sin que nadie las usara. Las páginas con más caídas solas reciben menos turnos; nada se apaga.</p>
+                <div id="pgcSolasLista" class="space-y-1 text-[11px] text-gray-300" style="margin-top:4px"></div>
+              </div>
               <details style="margin-top:6px"><summary class="text-[12px] text-gray-300">Ranking página + salida</summary><div id="pgcCombos" class="space-y-1 text-[11px] text-gray-300" style="margin-top:4px"></div></details>
               <div style="font-weight:800;color:#fff;margin-top:8px">🤝 Portales de afiliados</div>
               <div id="pgcPortales" class="grid grid-cols-1 gap-1 text-[12px]" style="margin-top:4px"></div>
@@ -20365,7 +20370,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u172';
+    const VERSION_PAGINA = '2026-11-12u173';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -33593,13 +33598,18 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       document.getElementById('pgcRanking').innerHTML = D.paginas.length ? D.paginas.map((p) => { const h = escaparHtml(String(p.host || '').replace(/^www\./, ''));
           const est = p.apagada ? ' <span class="text-red-300">🚫 apagada: pide celular</span> <button type="button" data-pgc-q="' + escaparHtml(p.host) + '" class="px-2 rounded bg-gray-800 border border-gray-600 text-white text-[11px]">Volver a prender</button>'
             : p.pausaHasta ? ' <span class="text-amber-300">⏸ en pausa hasta ' + escaparHtml(hora(p.pausaHasta)) + '</span> <button type="button" data-pgc-q="' + escaparHtml(p.host) + '" class="px-2 rounded bg-gray-800 border border-gray-600 text-white text-[11px]">Quitar pausa</button>' : '';
-          return '<div class="text-gray-200"><b class="text-white">' + h + '</b> · ' + (Number(p.pct) || 0) + ' % creadas (' + (Number(p.creadas) || 0) + '/' + (Number(p.intentos) || 0) + ') · turnos ' + (Number(p.turno) || 0) + ' %' + est + '</div>'; }).join('')
+          return '<div class="text-gray-200"><b class="text-white">' + h + '</b> · ' + (Number(p.pct) || 0) + ' % creadas (' + (Number(p.creadas) || 0) + '/' + (Number(p.intentos) || 0) + ') · turnos ' + (Number(p.turno) || 0) + ' %' + (p.creadas20 != null ? ' · <span class="' + (Number(p.solas20) > 0 ? 'text-orange-300' : 'text-gray-400') + '">🧯 caen solas ' + (Number(p.solas20) || 0) + '/' + (Number(p.creadas20) || 0) + '</span>' : '') + est + '</div>'; }).join('')
         : '<div class="text-gray-400">Todavía sin órdenes en 14 días.</div>';
       document.querySelectorAll('#pgcRanking [data-pgc-q]').forEach((b) => b.addEventListener('click', () => pgcQuitarPausa(b.getAttribute('data-pgc-q'))));
       document.getElementById('pgcCombos').innerHTML = (D.combos || []).map((x) => '<div>' + escaparHtml(String(x.combo || '').replace(/^www\./, '')) + ' · ' + (Number(x.pct) || 0) + ' % (' + (Number(x.creadas) || 0) + '/' + (Number(x.n) || 0) + ')</div>').join('') || '<div>Sin datos.</div>';
       document.getElementById('pgcPortales').innerHTML = (D.portales || []).map((p) => '<label class="flex items-center gap-1 text-gray-200 cursor-pointer"><input type="checkbox" data-pgc-portal="' + escaparHtml(p.host) + '"' + (p.puede ? ' checked' : '') + ' class="accent-amber-500"> ' + escaparHtml(p.host) + '</label>').join('');
       try { pgcPuertasPintar(D); } catch (eP) { /* 🚪 u172 */ }
+      try { pgcSolasPintar(D); } catch (eS) { /* 🧯 u173 */ }
       A.classList.remove('hidden'); }
+    // 🧯 u173 · FREE QUE SE CAEN SOLAS (Alex 8-dic). Sin la Mary 612 (D.salidas612 no viene) queda oculto. Solo mirar.
+    function pgcSolasPintar(D) { const B = document.getElementById('pgcSolas'); if (!B) return; const S = D && D.salidas612; if (!Array.isArray(S)) { B.classList.add('hidden'); return; }
+      document.getElementById('pgcSolasLista').innerHTML = S.length ? S.map((s) => '<div><b class="text-white">' + escaparHtml(String(s.salida || '?')) + '</b> · ' + (Number(s.solas) || 0) + ' de ' + (Number(s.creadas) || 0) + ' creadas (' + (Number(s.pct) || 0) + ' %)</div>').join('') : '<div>Sin creadas en 14 días.</div>';
+      B.classList.remove('hidden'); }
     // 🚪 u172 · OTRAS PUERTAS DE REGISTRO (Alex 8-dic). Sin la Mary 610 (D.extra610 no viene) queda oculto.
     function pgcPuertasPintar(D) { const B = document.getElementById('pgcPuertas'); if (!B) return; const X = D && D.extra610; if (!Array.isArray(X) || !X.length) { B.classList.add('hidden'); return; }
       const NOM = { seller: '💼 Seller Central', marca: '🏷️ Brand Registry', kindle: '📚 Kindle', autor: '✍️ Author Central', audible: '🎧 Audible', tienda: '🛒 Tiendas sin music', portal: '🤝 Portales sin music' }, G = {};
