@@ -2696,6 +2696,15 @@
               <div id="pgcTiendas" class="space-y-1 text-[12px]"></div>
               <p class="rb-sub">Alternar: una cuenta por music y la siguiente por la tienda de Amazon del mismo país (amazon.co.uk, amazon.de…). Solo usan la tienda los países comprobados; los demás siguen por music.</p>
             </div>
+            <div id="pgcAprende" class="hidden" style="margin-top:10px">   <!-- 🧠 u169 (Alex 7-dic): pausa 3 CAPTCHA → 8 h, rotación que aprende, portales -->
+              <div class="flex items-center justify-between"><div style="font-weight:800;color:#fff">🧠 Rotación que aprende</div><label class="text-[12px] text-gray-200 cursor-pointer"><input type="checkbox" id="pgcAprendeOn" onchange="pgcAprendeOnOff(this.checked)" class="accent-amber-500"> encendida</label></div>
+              <p class="rb-sub">Las páginas que crean más reciben más turnos; ninguna llega a cero (10 % al azar). 3 CAPTCHA seguidos = ⏸ 8 h. Pide celular sin correo = 🚫 apagada.</p>
+              <div id="pgcRanking" class="space-y-1 text-[12px]" style="margin-top:6px"></div>
+              <details style="margin-top:6px"><summary class="text-[12px] text-gray-300">Ranking página + salida</summary><div id="pgcCombos" class="space-y-1 text-[11px] text-gray-300" style="margin-top:4px"></div></details>
+              <div style="font-weight:800;color:#fff;margin-top:8px">🤝 Portales de afiliados</div>
+              <div id="pgcPortales" class="grid grid-cols-1 gap-1 text-[12px]" style="margin-top:4px"></div>
+              <button type="button" id="pgcPortalesBtn" onclick="pgcPortalesGuardar()" class="w-full py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-600 text-white font-black text-xs" style="margin-top:6px">Guardar portales</button>
+            </div>
             <button type="button" id="pgcGuardarBtn" onclick="pgcGuardar()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs" style="margin-top:8px">Guardar página</button>
             <p id="pgcNota" class="rb-sub"></p>
             <p class="rb-sub">Al azar: cada cuenta sale por una página distinta y pasan todas antes de repetir. Solo entran las comprobadas. Números de los últimos 7 días.</p>
@@ -20243,7 +20252,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u167';
+    const VERSION_PAGINA = '2026-11-12u169';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -33462,7 +33471,29 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
         const et = !p.puede ? ' <span class="text-gray-500">· por comprobar</span>' : p.estado === 'espana' ? ' <span class="text-sky-300">· España: usa el bloque 🇪🇸 del equipo</span>' + (r.esSinEquipo ? ' <span class="text-amber-300">· ningún equipo tiene «Crear España»: no sale</span>' : '') : '';
         return '<label class="flex items-start gap-2 ' + (p.puede ? 'text-gray-200 cursor-pointer' : 'text-gray-500') + '"><input type="checkbox" data-pgc="' + escaparHtml(p.host) + '"' + (p.puede ? '' : ' disabled') + (p.puede && lista.indexOf(p.host) !== -1 ? ' checked' : '') + ' class="mt-0.5 w-4 h-4 accent-amber-500"><span><b class="' + (p.puede ? 'text-white' : '') + '">' + escaparHtml(p.host) + '</b>' + et + '<br><span class="text-[11px] text-gray-400">' + escaparHtml(num) + '</span></span></label>'; }).join('');
       document.getElementById('pgcNota').textContent = r.hay ? '' : 'Hoy sale todo por ' + (r.hoy || 'la página de arriba') + '. Elige y toca Guardar para usar esto.';
-      pgcModoCambio(); pgcViaPintar(r); B.classList.remove('hidden'); }   /* 🛒 u166 */
+      pgcModoCambio(); pgcViaPintar(r); try { pgcAprendePintar(r); } catch (eA) { /* 🧠 u169 */ } B.classList.remove('hidden'); }   /* 🛒 u166 · 🧠 u169 */
+    // 🧠 u169 · ROTACIÓN QUE APRENDE + PAUSAS + PORTALES (Alex 7-dic). Sin la Mary 600 (r.aprende600 no viene) el bloque queda oculto.
+    function pgcAprendePintar(r) { const A = document.getElementById('pgcAprende'); if (!A) return; const D = r && r.aprende600;
+      if (!D || !Array.isArray(D.paginas)) { A.classList.add('hidden'); return; }
+      document.getElementById('pgcAprendeOn').checked = D.on !== false;
+      const hora = (iso) => { try { return new Date(iso).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
+      document.getElementById('pgcRanking').innerHTML = D.paginas.length ? D.paginas.map((p) => { const h = escaparHtml(String(p.host || '').replace(/^www\./, ''));
+          const est = p.apagada ? ' <span class="text-red-300">🚫 apagada: pide celular</span> <button type="button" data-pgc-q="' + escaparHtml(p.host) + '" class="px-2 rounded bg-gray-800 border border-gray-600 text-white text-[11px]">Volver a prender</button>'
+            : p.pausaHasta ? ' <span class="text-amber-300">⏸ en pausa hasta ' + escaparHtml(hora(p.pausaHasta)) + '</span> <button type="button" data-pgc-q="' + escaparHtml(p.host) + '" class="px-2 rounded bg-gray-800 border border-gray-600 text-white text-[11px]">Quitar pausa</button>' : '';
+          return '<div class="text-gray-200"><b class="text-white">' + h + '</b> · ' + (Number(p.pct) || 0) + ' % creadas (' + (Number(p.creadas) || 0) + '/' + (Number(p.intentos) || 0) + ') · turnos ' + (Number(p.turno) || 0) + ' %' + est + '</div>'; }).join('')
+        : '<div class="text-gray-400">Todavía sin órdenes en 14 días.</div>';
+      document.querySelectorAll('#pgcRanking [data-pgc-q]').forEach((b) => b.addEventListener('click', () => pgcQuitarPausa(b.getAttribute('data-pgc-q'))));
+      document.getElementById('pgcCombos').innerHTML = (D.combos || []).map((x) => '<div>' + escaparHtml(String(x.combo || '').replace(/^www\./, '')) + ' · ' + (Number(x.pct) || 0) + ' % (' + (Number(x.creadas) || 0) + '/' + (Number(x.n) || 0) + ')</div>').join('') || '<div>Sin datos.</div>';
+      document.getElementById('pgcPortales').innerHTML = (D.portales || []).map((p) => '<label class="flex items-center gap-1 text-gray-200 cursor-pointer"><input type="checkbox" data-pgc-portal="' + escaparHtml(p.host) + '"' + (p.puede ? ' checked' : '') + ' class="accent-amber-500"> ' + escaparHtml(p.host) + '</label>').join('');
+      A.classList.remove('hidden'); }
+    async function pgcAprendeOp(body, ok) { let r = null; try { r = await llamarBackend('amz_crear_paginas', body); } catch (e) { r = { ok: false, error: e.message }; }
+      if (!r || !r.ok) { mostrarToast('❌ ' + ((r && r.error) || 'No se pudo guardar.')); return false; } pgcPintar(r); mostrarToast(ok); return true; }
+    async function pgcQuitarPausa(host) { if (window.EPIC_TIENDA || !host) return false; if (!confirm('¿Devolver ' + host + ' a la rotación ya? Su conteo de CAPTCHA empieza de cero.')) return false;
+      return pgcAprendeOp({ op: 'quitarPausa600', host: host }, '▶️ ' + host + ' volvió a la rotación.'); }
+    async function pgcAprendeOnOff(on) { if (window.EPIC_TIENDA) return false; if (!confirm(on ? '¿Encender la rotación que aprende?' : '¿Apagar la rotación que aprende? (las pausas de 8 h siguen)')) { document.getElementById('pgcAprendeOn').checked = !on; return false; }
+      return pgcAprendeOp({ op: 'aprende600', on: !!on }, on ? '🧠 Rotación que aprende encendida.' : '🧠 Rotación que aprende apagada.'); }
+    async function pgcPortalesGuardar() { if (window.EPIC_TIENDA) return false; const L = [...document.querySelectorAll('#pgcPortales input[data-pgc-portal]')].filter((x) => x.checked).map((x) => x.getAttribute('data-pgc-portal'));
+      if (!confirm('¿Guardar ' + L.length + ' portal(es) de afiliados en la rotación?')) return false; return pgcAprendeOp({ op: 'portales600', lista: L }, '🤝 Portales guardados (' + L.length + ').'); }
     // 🛒 u166 · ¿POR DÓNDE SE CREA? (Alex 4-dic): music · tienda Amazon del mismo país · alternar. Sin la Mary 596 (r.via / r.tiendas no vienen) el bloque queda oculto.
     function pgcViaPintar(r) { const V = document.getElementById('pgcVia'); if (!V) return;
       if (!r || typeof r.via !== 'string' || !Array.isArray(r.tiendas)) { V.classList.add('hidden'); return; }
