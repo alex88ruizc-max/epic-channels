@@ -2666,6 +2666,16 @@
           <div id="bsGrupos" style="margin-top:8px"></div>
           <p class="rb-sub">Las tarjetas se agregan por el bot del robot: pégalas una por línea (número|MM|AAAA), todas las que quieras; el mensaje se borra. Aquí solo salen los grupos (primeros 8 dígitos), nunca el número. Grupo = primeros 8 dígitos. Un grupo nuevo hace una prueba de 10 cuentas y espera 8 días desde el último Welcome: si se cae menos del % de arriba, queda aprobado. Los aprobados con menos caídas se usan primero. Un grupo se pausa solo si en un mismo día se caen tantas cuentas como digas arriba. Solo cuentan las cuentas que activó el robot, con Welcome, caídas antes de 30 días y sin compras del cliente. Se reanuda, aprueba o descarta a mano aquí.</p>
         </details>
+        <details id="phCaja" class="rb-card" ontoggle="if (this.open) phCargarU170()">   <!-- 📧 u170 -->
+          <summary class="rb-t" style="cursor:pointer;list-style:none"><span>📧 Pasar a Hotmail</span><span id="phPill" class="rb-pill">apagado</span></summary>
+          <div class="rb-g" style="grid-template-columns:1fr 1fr">
+            <label class="rb-ctlcampo" style="margin:0"><span class="rb-sub" style="margin:0">% automático en Hotmail (0 = apagado)</span><input id="phPct" type="number" min="0" max="100" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="0"></label>
+            <label class="rb-ctlcampo" style="margin:0"><span class="rb-sub" style="margin:0">Máximo esperando en la fila</span><input id="phMax" type="number" min="1" max="20" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="2"></label>
+          </div>
+          <div class="rb-row" style="margin-top:8px;gap:8px;display:flex;flex-wrap:wrap"><button type="button" class="rb-btn" onclick="phGuardarU170()">Guardar</button><button type="button" class="rb-btn mini s" onclick="phCargarU170(true)">↻ Actualizar</button></div>
+          <div id="phEstado" class="rb-sub" style="margin-top:8px">Ábrela para ver el estado.</div>
+          <p class="rb-sub">Cada 2 min el servidor pasa cuentas de «Amazon Free (en mi dominio)» a Hotmail hasta que Free Hotmail + en curso llegue al % de todas (Free + Free Hotmail + en curso). Toma las Free más viejas y los «Correo Hotmail» del stock, y nunca pone más órdenes de las que dice «Máximo esperando en la fila» (para no frenar la creación). Sin Correo Hotmail no hace nada y te avisa una vez al día. Nunca devuelve de Hotmail a dominio. «hotmail N» en el bot sigue igual.</p>
+        </details>
         <details id="cbCaja" class="rb-card" ontoggle="if (this.open) cbCargar()">   <!-- 📜 u164 -->
           <summary class="rb-t" style="cursor:pointer;list-style:none"><span>📜 Cambios</span><span class="rb-pill sky">quién prendió o apagó qué</span></summary>
           <div id="cbFiltros" class="rb-chips"></div>
@@ -17832,6 +17842,35 @@
       let ok = false; try { ok = typeof confirmarModal === 'function' ? await confirmarModal('¿Reanudar el grupo ' + g + '? El robot vuelve a usar sus tarjetas.') : window.confirm('¿Reanudar el grupo ' + g + '?'); } catch (e) { ok = false; } if (!ok) return;
       bsOcupadoU168 = true; try { const r = await llamarBackend('bolsa606', { accion: 'reanudar', grupo: g }); if (!r || !r.ok) throw new Error((r && r.error) || 'No pude reanudar.'); bsDatosU168 = r; mostrarToast('Grupo ' + g + ' reanudado ✅'); }
       catch (e) { mostrarToast(e.message); } finally { bsOcupadoU168 = false; } bsPintarU168(); }
+    // 📧 u170 · PASAR A HOTMAIL AUTOMÁTICO POR % (orden de Alex, 7-dic). Lee y guarda con «pasarhot609» (Mary 609). Solo el dueño y solo su tienda.
+    let phDatosU170 = null, phOcupadoU170 = false;
+    async function phCargarU170(forzar) {
+      const E = document.getElementById('phEstado'); if (!E || window.EPIC_TIENDA || !esAdminSesionActual() || phOcupadoU170) return;
+      if (phDatosU170 && !forzar) { phPintarU170(); return; }
+      if (!obtenerBackendUrl()) { E.textContent = 'Sin servidor configurado.'; return; }
+      phOcupadoU170 = true; E.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Leyendo…';
+      try { const r = await llamarBackend('pasarhot609', { accion: 'estado' }); if (!r || !r.ok) { const m = String((r && r.error) || ''); throw new Error(!m || /no reconocida/i.test(m) ? 'El servidor todavía no tiene esta sección (Mary con la pieza 609).' : m); } phDatosU170 = r; }
+      catch (e) { E.innerHTML = '<span style="color:#f87171">No pude leer: ' + escaparHtml(e.message) + '</span>'; return; } finally { phOcupadoU170 = false; }
+      phPintarU170(true); }
+    function phPintarU170(conCampos) {
+      const r = phDatosU170, E = document.getElementById('phEstado'); if (!r || !E || window.EPIC_TIENDA || !esAdminSesionActual()) return;
+      const n = v => (v === null || v === undefined) ? '¿?' : String(v), b = v => '<b style="color:#fff">' + escaparHtml(n(v)) + '</b>', pc = v => escaparHtml(String(v === undefined ? 0 : v).replace('.', ',')) + ' %';
+      if (conCampos) { const p = document.getElementById('phPct'), m = document.getElementById('phMax'); if (p) p.value = r.pct | 0; if (m) m.value = r.max || 2; }
+      const P = document.getElementById('phPill'); if (P) { P.textContent = r.pct ? r.pct + ' % automático' : 'apagado'; P.className = 'rb-pill ' + (!r.pct ? '' : r.faltan ? 'amb' : 'sky'); }
+      const u = r.ult, hora = x => { try { return new Date(x).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
+      E.innerHTML = '📦 Free en mi dominio ' + b(r.free) + ' · Free Hotmail ' + b(r.freeHot) + ' · en curso ' + b(r.enCurso)
+        + '<br>📊 % actual en Hotmail <b style="color:#fff">' + pc(r.pctActual) + '</b> · meta <b style="color:#fff">' + pc(r.pct) + '</b>' + (r.pct ? ' (objetivo ' + escaparHtml(n(r.objetivo)) + ' · faltan <b style="color:' + (r.faltan ? '#f59e0b' : '#34d399') + '">' + escaparHtml(n(r.faltan)) + '</b>)' : '')
+        + '<br>📧 Correo Hotmail disponibles ' + b(r.hotDisp) + (r.hotDisp ? '' : ' · <span style="color:#f87171">sin Correo Hotmail: no se pasa nada</span>') + (r.sinTomar ? ' · esperando en la fila ' + escaparHtml(n(r.sinTomar)) + ' de ' + escaparHtml(n(r.max)) : '')
+        + '<br>🕒 Última vuelta: ' + (u ? escaparHtml(hora(u.el)) + ' · ' + escaparHtml(String(u.motivo || '')) : (r.pct ? 'todavía no corre' : 'apagado'))
+        + (r.servicioOk === false ? '<br><span style="color:#f59e0b">⚠️ El robot del VPS todavía no tiene el guion Hotmail 0.1.5: no se pasa nada.</span>' : '')
+        + (r.cambiadoEl ? '<br><span class="rb-sub" style="margin:0">Último cambio: ' + escaparHtml(hora(r.cambiadoEl)) + (r.cambiadoPor ? ' · ' + escaparHtml(r.cambiadoPor) : '') + '</span>' : ''); }
+    async function phGuardarU170() { if (window.EPIC_TIENDA || !esAdminSesionActual() || phOcupadoU170) return;
+      const ps = String((document.getElementById('phPct') || {}).value || '').trim(), ms = String((document.getElementById('phMax') || {}).value || '').trim(), p = Number(ps === '' ? 0 : ps), m = Number(ms === '' ? 2 : ms);
+      if (!(Math.round(p) === p && p >= 0 && p <= 100)) { mostrarToast('El % va de 0 a 100 (0 = apagado).'); return; }
+      if (!(Math.round(m) === m && m >= 1 && m <= 20)) { mostrarToast('El máximo en la fila va de 1 a 20.'); return; }
+      let ok = false; try { const q = p ? '¿Pasar a Hotmail automático al ' + p + ' %? El robot irá pasando Free de tu dominio a Hotmail (máximo ' + m + ' esperando en la fila).' : '¿Apagar el pasar a Hotmail automático? «hotmail N» en el bot sigue igual.'; ok = typeof confirmarModal === 'function' ? await confirmarModal(q) : window.confirm(q); } catch (e) { ok = false; } if (!ok) return;
+      phOcupadoU170 = true; try { const r = await llamarBackend('pasarhot609', { accion: 'guardar', pct: p, max: m }); if (!r || !r.ok) throw new Error((r && r.error) || 'No pude guardar.'); phDatosU170 = r; mostrarToast(p ? 'Pasar a Hotmail al ' + p + ' % ✅' : 'Pasar a Hotmail automático apagado'); }
+      catch (e) { mostrarToast(e.message); } finally { phOcupadoU170 = false; } phPintarU170(true); }
     // 💳 u168 · tapa los últimos 4 de una tarjeta y cualquier número de tarjeta en lo que el robot escribe (motivo, registros)
     function tjTapaU168(x) { return String(x == null ? '' : x).replace(/\d(?:[ \-]?\d){12,18}/g, 'XXXX').replace(/(terminad[ao]s?\s+en\s*[…\.•\s]*)\d{4}/gi, '$1XXXX').replace(/(tarjeta[^\n\d]{0,25}[…•]+\s*)\d{4}/gi, '$1XXXX').replace(/[…•]\s*\d{4}(?!\d)/g, '…XXXX').replace(/((?:ending in|termina en|terminada en|endet auf|se termine par|che termina con|terminando em)\s*)\d{4}(?!\d)/gi, '$1XXXX'); }
     function tjGrupo(k) { k = String(k || ''); tjAbiertos[k] = !tjAbiertos[k];
@@ -20320,7 +20359,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u171a';
+    const VERSION_PAGINA = '2026-11-12u171';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
