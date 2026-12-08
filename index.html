@@ -2651,6 +2651,21 @@
           <div id="tjLista" style="margin-top:8px"><p class="rb-sub">Ábrela para ver las tarjetas.</p></div>
           <p class="rb-sub">Solo tarjetas con los primeros 5 guardados (las anteriores, con solo los últimos 4, no salen aquí) y los IBAN de España. Agrupadas por los primeros 5 (toca una fila para ver sus tarjetas «…1234»). Cada cuenta cuenta con la última tarjeta que el robot le puso. Viva = con Prime y sin caída · Suspendida = con caída (las pausas no cuentan).</p>
         </details>
+        <details id="bsCaja" class="rb-card" ontoggle="if (this.open) bsCargarU168()">   <!-- 🎯 u168 -->
+          <summary class="rb-t" style="cursor:pointer;list-style:none"><span>🎯 Stock mínimo y bolsa de tarjetas</span><span id="bsPill" class="rb-pill sky">Prime Video</span></summary>
+          <div class="rb-g" style="grid-template-columns:1fr 1fr">
+            <label class="rb-ctlcampo" style="margin:0"><span class="rb-sub" style="margin:0">Mínimo de Prime Video</span><input id="bsMinimo" type="number" min="0" max="100000" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="30"></label>
+            <label class="rb-ctlcampo" style="margin:0"><span class="rb-sub" style="margin:0">Caídas en un día para pausar un grupo</span><input id="bsUmbral" type="number" min="1" max="1000" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="6"></label>
+          </div>
+          <label class="rb-ctlcampo"><span class="rb-sub" style="margin:0">% de caídas que descarta un grupo nuevo en prueba (10 cuentas, 8 días)</span><input id="bsPct" type="number" min="1" max="100" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="40"></label>
+          <label class="rb-ctlcampo"><span class="rb-sub" style="margin:0">Tarjetas rechazadas seguidas (sin ningún Prime) que pausan un grupo</span><input id="bsRech" type="number" min="1" max="100" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="5"></label>
+          <label class="rb-ctlcampo"><span class="rb-sub" style="margin:0">Días que cuenta «en camino» (listas esperando el Welcome)</span><input id="bsPend" type="number" min="0" max="30" step="1" inputmode="numeric" class="rb-in" style="width:100%" placeholder="7"></label>
+          <label class="rb-ctlcampo" style="display:flex;gap:8px;align-items:center"><input id="bsAuto" type="checkbox"> <span>Prender solo el robot de dirección cuando el stock baje del mínimo</span></label>
+          <div class="rb-row" style="margin-top:8px;gap:8px;display:flex;flex-wrap:wrap"><button type="button" class="rb-btn" onclick="bsGuardarU168()">Guardar</button><button type="button" class="rb-btn mini s" onclick="bsCargarU168(true)">↻ Actualizar</button></div>
+          <div id="bsEstado" class="rb-sub" style="margin-top:8px">Ábrela para ver el estado.</div>
+          <div id="bsGrupos" style="margin-top:8px"></div>
+          <p class="rb-sub">Las tarjetas se agregan por el bot del robot: pégalas una por línea (número|MM|AAAA), todas las que quieras; el mensaje se borra. Aquí solo salen los grupos (primeros 8 dígitos), nunca el número. Grupo = primeros 8 dígitos. Un grupo nuevo hace una prueba de 10 cuentas y espera 8 días desde el último Welcome: si se cae menos del % de arriba, queda aprobado. Los aprobados con menos caídas se usan primero. Un grupo se pausa solo si en un mismo día se caen tantas cuentas como digas arriba. Solo cuentan las cuentas que activó el robot, con Welcome, caídas antes de 30 días y sin compras del cliente. Se reanuda, aprueba o descarta a mano aquí.</p>
+        </details>
         <details id="cbCaja" class="rb-card" ontoggle="if (this.open) cbCargar()">   <!-- 📜 u164 -->
           <summary class="rb-t" style="cursor:pointer;list-style:none"><span>📜 Cambios</span><span class="rb-pill sky">quién prendió o apagó qué</span></summary>
           <div id="cbFiltros" class="rb-chips"></div>
@@ -17767,6 +17782,58 @@
       finally { tjCargando = false; }
       if (tjPer !== per) tjCargar(); else tjPintar(); }
     // 💳 u165 · ORDEN DE ALEX (4-dic): agrupado por los PRIMEROS 5 («41105»): total, vivas, suspendidas y %; toca una fila para ver sus «…5094». IBAN aparte.
+    // 🎯 u168 · STOCK MÍNIMO Y BOLSA DE TARJETAS (órdenes de Alex, 7-dic). Lee y guarda con «bolsa606» (Mary 606). Solo el dueño y solo su tienda.
+    let bsDatosU168 = null, bsOcupadoU168 = false;
+    async function bsCargarU168(forzar) {
+      const E = document.getElementById('bsEstado'); if (!E || window.EPIC_TIENDA || !esAdminSesionActual() || bsOcupadoU168) return;
+      if (bsDatosU168 && !forzar) { bsPintarU168(); return; }
+      if (!obtenerBackendUrl()) { E.textContent = 'Sin servidor configurado.'; return; }
+      bsOcupadoU168 = true; E.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Leyendo…';
+      try { const r = await llamarBackend('bolsa606', { accion: 'estado' }); if (!r || !r.ok) { const m = String((r && r.error) || ''); throw new Error(!m || /no reconocida/i.test(m) ? 'El servidor todavía no tiene esta sección (Mary con la pieza 606).' : m); } bsDatosU168 = r; }
+      catch (e) { E.innerHTML = '<span style="color:#f87171">No pude leer: ' + escaparHtml(e.message) + '</span>'; return; } finally { bsOcupadoU168 = false; }
+      bsPintarU168(true); }
+    function bsPintarU168(conCampos) {
+      const r = bsDatosU168, E = document.getElementById('bsEstado'), G = document.getElementById('bsGrupos'); if (!r || !E || !G || window.EPIC_TIENDA || !esAdminSesionActual()) return;
+      const cf = r.cfg || {}, n = v => (v === null || v === undefined) ? '¿?' : String(v), pl = (k, a, b) => k + ' ' + (k === 1 ? a : b);
+      if (conCampos) { const m = document.getElementById('bsMinimo'), u = document.getElementById('bsUmbral'), a = document.getElementById('bsAuto'); if (m) m.value = cf.minimo; if (u) u.value = cf.umbral; if (a) a.checked = cf.auto !== false; const pd = document.getElementById('bsPend'); if (pd) pd.value = cf.pendDias === undefined ? 7 : cf.pendDias; const pc = document.getElementById('bsPct'); if (pc) pc.value = cf.pruebaPct || 40; const rc = document.getElementById('bsRech'); if (rc) rc.value = cf.rechazos || 5; }
+      const P = document.getElementById('bsPill'); if (P) { P.textContent = !r.activo ? 'apagado' : (r.falta ? 'faltan ' + r.falta : 'al día'); P.className = 'rb-pill ' + (!r.activo ? '' : r.falta ? 'amb' : 'sky'); }
+      E.innerHTML = !r.activo ? '⚪ La bolsa está apagada en el servidor (se prende con su interruptor). Puedes dejar guardado el mínimo.'
+        : '📦 Prime Video: <b style="color:#fff">' + escaparHtml(n(r.stock)) + '</b> de ' + escaparHtml(n(cf.minimo)) + ' · en camino <b style="color:#fff">' + escaparHtml(n(r.enCamino)) + '</b> · faltan <b style="color:' + (r.falta ? '#f59e0b' : '#34d399') + '">' + escaparHtml(n(r.falta)) + '</b>'
+          + '<br>💳 Libres en la bolsa: <b style="color:#fff">' + escaparHtml(n(r.libres)) + '</b> · usadas hoy ' + escaparHtml(n(r.usadasHoy)) + (cf.auto === false ? ' · <span style="color:#f59e0b">automático apagado</span>' : '') + (r.primeAuto === false ? ' · <span style="color:#f59e0b">«Volver Prime» apagado: no se manda nada</span>' : '') + (r.caidasError ? ' · ⚠️ no pude leer las caídas' : '');
+      const L = r.grupos || []; if (!L.length) { G.innerHTML = '<p class="rb-sub">Todavía no hay tarjetas en la bolsa.</p>'; return; }
+      const td = 'padding:7px 4px';
+      G.innerHTML = '<div style="max-height:360px;overflow:auto;border:1px solid #1f2937;border-radius:12px"><table style="width:100%;font-size:11px;color:#d1d5db;text-align:center;border-collapse:collapse"><thead style="position:sticky;top:0;background:#111827"><tr>'
+        + '<th style="' + td + ';text-align:left">Grupo</th><th style="' + td + '">Libres</th><th style="' + td + '">Hoy usadas / caídas</th><th style="' + td + '">Tasa</th></tr></thead><tbody>'
+        + L.map(g => '<tr style="border-top:1px solid #1f2937' + (g.pausa ? ';background:rgba(248,113,113,.08)' : '') + '"><td style="' + td + ';text-align:left"><b class="font-mono" style="color:#fff">' + escaparHtml(g.nom || g.g).replace(/ /g, '&nbsp;') + '</b><br><span class="rb-sub" style="margin:0;color:' + bsColorU168b(g) + '">' + escaparHtml(bsEstadoU168b(g, cf)) + '</span>' + (g.pausa ? '<br><span class="rb-sub" style="margin:0;color:#f87171">⏸ en pausa · ' + escaparHtml(g.pausa.motivo === 'rechazos' ? pl(g.pausa.n | 0, 'tarjeta rechazada', 'tarjetas rechazadas') + ' seguidas' : pl(g.pausa.n | 0, 'caída', 'caídas')) + '</span>' : '') + '</td>'
+          + '<td style="' + td + '">' + (g.libres | 0) + '</td><td style="' + td + '">' + (g.usadasHoy | 0) + ' / <span style="color:' + (g.caidasHoy ? '#f87171' : '#9ca3af') + '">' + (g.caidasHoy | 0) + '</span></td>'
+          + '<td style="' + td + '">' + (g.activadas ? escaparHtml(String(g.tasa).replace('.', ',')) + ' %<br><span class="rb-sub" style="margin:0">' + (g.caidas | 0) + '/' + (g.activadas | 0) + '</span>' : '—') + '</td>'
+          + '</tr><tr' + (g.pausa ? ' style="background:rgba(248,113,113,.08)"' : '') + '><td colspan="4" style="padding:0 4px 8px;text-align:right">' + (g.pausa ? '<button type="button" class="rb-btn mini m" style="white-space:nowrap" data-bs-g="' + escaparHtml(g.g) + '" onclick="bsReanudarU168(this.getAttribute(\'data-bs-g\'))">Reanudar</button> ' : '')
+            + (g.estado !== 'aprobado' && g.estado !== 'antiguo' ? '<button type="button" class="rb-btn mini" style="white-space:nowrap" data-bs-g="' + escaparHtml(g.g) + '" onclick="bsAccionU168b(\'aprobar\', this.getAttribute(\'data-bs-g\'))">Aprobar</button> ' : '')
+            + (g.estado !== 'descartado' ? '<button type="button" class="rb-btn mini s" style="white-space:nowrap" data-bs-g="' + escaparHtml(g.g) + '" onclick="bsAccionU168b(\'descartar\', this.getAttribute(\'data-bs-g\'))">Descartar</button>' : '') + '</td></tr>').join('')
+        + '</tbody></table></div><p class="rb-sub">Leído a las ' + escaparHtml(new Date(r.el || Date.now()).toLocaleString('es-CO', { hour: 'numeric', minute: '2-digit' })) + '</p>'; }
+    // 🧪 u168b · estado de cada grupo (606b) y aprobar / descartar a mano
+    function bsEstadoU168b(g, cf) { const f = x => { try { const d = new Date(x); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit' }); } catch (e) { return ''; } };
+      return ({ prueba: '🧪 en prueba ' + (g.n | 0) + '/' + ((cf && cf.pruebaCupo) || 10), espera: '⏳ esperando hasta el ' + f(g.hasta), decidir: '⏳ por decidir', aprobado: '✅ aprobado', descartado: '🚫 descartado', antiguo: '✅ antiguo (primeros 5)' })[g.estado] || '🧪 nuevo'; }
+    function bsColorU168b(g) { return g.estado === 'aprobado' || g.estado === 'antiguo' ? '#34d399' : g.estado === 'descartado' ? '#f87171' : '#f59e0b'; }
+    async function bsAccionU168b(acc, g) { g = String(g || '').replace(/\D/g, ''); if ((acc !== 'aprobar' && acc !== 'descartar') || (g.length !== 5 && g.length !== 8) || window.EPIC_TIENDA || !esAdminSesionActual() || bsOcupadoU168) return;
+      const nom = g.length === 8 ? g.slice(0, 4) + ' ' + g.slice(4) + ' XXXX' : g;
+      let ok = false; try { ok = typeof confirmarModal === 'function' ? await confirmarModal(acc === 'aprobar' ? '¿Aprobar el grupo ' + nom + '? El robot lo usa sin límite.' : '¿Descartar el grupo ' + nom + '? El robot no vuelve a usar sus tarjetas.') : window.confirm('¿' + acc + ' ' + nom + '?'); } catch (e) { ok = false; } if (!ok) return;
+      bsOcupadoU168 = true; try { const r = await llamarBackend('bolsa606', { accion: acc, grupo: g }); if (!r || !r.ok) throw new Error((r && r.error) || 'No pude guardar.'); bsDatosU168 = r; mostrarToast('Grupo ' + nom + (acc === 'aprobar' ? ' aprobado ✅' : ' descartado')); }
+      catch (e) { mostrarToast(e.message); } finally { bsOcupadoU168 = false; } bsPintarU168(); }
+    async function bsGuardarU168() { if (window.EPIC_TIENDA || !esAdminSesionActual() || bsOcupadoU168) return;
+      const m = parseInt((document.getElementById('bsMinimo') || {}).value, 10), u = parseInt((document.getElementById('bsUmbral') || {}).value, 10), a = !!(document.getElementById('bsAuto') || {}).checked, pd = parseInt((document.getElementById('bsPend') || {}).value, 10), pc = parseInt((document.getElementById('bsPct') || {}).value, 10), rc = parseInt((document.getElementById('bsRech') || {}).value, 10);
+      if (!(rc >= 1 && rc <= 100)) { mostrarToast('Los rechazos seguidos van de 1 a 100.'); return; }
+      if (!(pc >= 1 && pc <= 100)) { mostrarToast('El % de la prueba va de 1 a 100.'); return; }
+      if (!(pd >= 0 && pd <= 30)) { mostrarToast('Los días de «en camino» van de 0 a 30.'); return; }
+      if (!(m >= 0 && m <= 100000)) { mostrarToast('El mínimo va de 0 a 100000.'); return; } if (!(u >= 1 && u <= 1000)) { mostrarToast('Las caídas para pausar van de 1 a 1000.'); return; }
+      bsOcupadoU168 = true; try { const r = await llamarBackend('bolsa606', { accion: 'guardar', minimo: m, umbral: u, auto: a, pendDias: pd, pruebaPct: pc, rechazos: rc }); if (!r || !r.ok) throw new Error((r && r.error) || 'No pude guardar.'); bsDatosU168 = r; mostrarToast('Guardado ✅'); }
+      catch (e) { mostrarToast(e.message); } finally { bsOcupadoU168 = false; } bsPintarU168(true); }
+    async function bsReanudarU168(g) { g = String(g || '').replace(/\D/g, ''); if ((g.length !== 5 && g.length !== 8) || window.EPIC_TIENDA || !esAdminSesionActual() || bsOcupadoU168) return;
+      let ok = false; try { ok = typeof confirmarModal === 'function' ? await confirmarModal('¿Reanudar el grupo ' + g + '? El robot vuelve a usar sus tarjetas.') : window.confirm('¿Reanudar el grupo ' + g + '?'); } catch (e) { ok = false; } if (!ok) return;
+      bsOcupadoU168 = true; try { const r = await llamarBackend('bolsa606', { accion: 'reanudar', grupo: g }); if (!r || !r.ok) throw new Error((r && r.error) || 'No pude reanudar.'); bsDatosU168 = r; mostrarToast('Grupo ' + g + ' reanudado ✅'); }
+      catch (e) { mostrarToast(e.message); } finally { bsOcupadoU168 = false; } bsPintarU168(); }
+    // 💳 u168 · tapa los últimos 4 de una tarjeta y cualquier número de tarjeta en lo que el robot escribe (motivo, registros)
+    function tjTapaU168(x) { return String(x == null ? '' : x).replace(/\d(?:[ \-]?\d){12,18}/g, 'XXXX').replace(/(terminad[ao]s?\s+en\s*[…\.•\s]*)\d{4}/gi, '$1XXXX').replace(/(tarjeta[^\n\d]{0,25}[…•]+\s*)\d{4}/gi, '$1XXXX').replace(/[…•]\s*\d{4}(?!\d)/g, '…XXXX').replace(/((?:ending in|termina en|terminada en|endet auf|se termine par|che termina con|terminando em)\s*)\d{4}(?!\d)/gi, '$1XXXX'); }
     function tjGrupo(k) { k = String(k || ''); tjAbiertos[k] = !tjAbiertos[k];
       document.querySelectorAll('#tjLista tr[data-tj-de="' + k + '"]').forEach(x => { x.style.display = tjAbiertos[k] ? '' : 'none'; });
       const g = document.querySelector('#tjLista tr[data-tj-g="' + k + '"]'); if (g) { g.setAttribute('aria-expanded', tjAbiertos[k] ? 'true' : 'false'); const fl = g.querySelector('.tjFlecha'); if (fl) fl.textContent = tjAbiertos[k] ? '▾' : '▸'; } }
@@ -17774,7 +17841,7 @@
       const L = document.getElementById('tjLista'), r = tjDatos[tjPer]; if (!L || !r || window.EPIC_TIENDA || !esAdminSesionActual()) return;
       const f = x => { try { const d = new Date(x); return isNaN(d.getTime()) ? '' : d.toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
       const fd = x => f(x).split(',')[0];
-      const parte = x => { const s = String(x || ''); const m = s.match(/^IBAN\D*(\d{4})$/); if (m) return { g: 'IBAN', u: m[1] }; const k = s.match(/^(\d{5})?\D*(\d{4})$/); return k ? { g: k[1] || 'sin', u: k[2] } : { g: 'sin', u: '' }; };
+      const parte = x => { const s = String(x || ''); if (/^\d{4}( \d{1,4})+ XXXX$/.test(s)) return { g: s.replace(/\D/g, '').slice(0, 5), u: s, m12: 1 };   /* 💳 u168 */ const m = s.match(/^IBAN\D*(\d{4})$/); if (m) return { g: 'IBAN', u: m[1] }; const k = s.match(/^(\d{5})?\D*(\d{4})$/); return k ? { g: k[1] || 'sin', u: k[2] } : { g: 'sin', u: '' }; };
       const todas = (r.filas || []).map(x => Object.assign({}, x, parte(x.nom), { es: !!x.es || parte(x.nom).g === 'IBAN' }));
       if (!todas.length) { L.innerHTML = '<p class="rb-sub">' + (tjPer === 'hoy' ? 'Hoy no se usó ninguna tarjeta en el robot.' : 'Todavía no hay tarjetas con los primeros 5 guardados.') + '</p>'; return; }
       const col = p => p >= 50 ? '#f87171' : p >= 20 ? '#f59e0b' : '#34d399', t = r.total || {}, pct = (s, n) => n ? Math.round(s * 1000 / n) / 10 : 0;
@@ -17787,7 +17854,7 @@
       const filaG = g => { const ab = !!tjAbiertos[g.k], nom = g.es ? '🇪🇸 IBAN' : g.k === 'sin' ? 'sin inicio' : g.k;
         return `<tr data-tj-g="${escaparHtml(g.k)}" tabindex="0" role="button" aria-expanded="${ab}" onclick="tjGrupo(this.getAttribute('data-tj-g'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();tjGrupo(this.getAttribute('data-tj-g'))}" style="border-top:1px solid #1f2937;cursor:pointer">`
           + `<td style="${td};text-align:left"><span class="tjFlecha" style="color:#9ca3af;display:inline-block;width:12px">${ab ? '▾' : '▸'}</span> <b class="font-mono" style="color:#fff;font-size:12px">${escaparHtml(nom)}</b><br><span class="rb-sub" style="margin:0 0 0 16px">${escaparHtml(pl(g.L.length, g.es ? 'IBAN' : 'tarjeta', g.es ? 'IBAN' : 'tarjetas'))}</span></td>` + nums(g) + '</tr>'
-          + g.L.slice().sort(ord).map(x => `<tr data-tj-de="${escaparHtml(g.k)}" style="${ab ? '' : 'display:none;'}background:#030712;border-top:1px solid #111827"><td style="${td};text-align:left;padding-left:20px"><span class="font-mono" style="color:#d1d5db">${escaparHtml(g.es ? 'IBAN …' + x.u : '…' + x.u)}</span>${x.ult ? '<br><span class="rb-sub" style="margin:0">' + escaparHtml(f(x.ult)) + '</span>' : ''}</td>`
+          + g.L.slice().sort(ord).map(x => `<tr data-tj-de="${escaparHtml(g.k)}" style="${ab ? '' : 'display:none;'}background:#030712;border-top:1px solid #111827"><td style="${td};text-align:left;padding-left:20px"><span class="font-mono" style="color:#d1d5db">${escaparHtml(g.es ? 'IBAN …' + x.u : x.m12 ? x.u : '…' + x.u)}</span>${x.ult ? '<br><span class="rb-sub" style="margin:0">' + escaparHtml(f(x.ult)) + '</span>' : ''}</td>`
             + `<td style="${td}">${x.n | 0}</td><td style="${td};color:#34d399">${x.act | 0}</td><td style="${td};color:#f87171">${x.sus | 0}${x.suspendidas && x.suspendidas.length ? '<br><span class="rb-sub" style="margin:0" title="' + escaparHtml(x.suspendidas.map(s => s.c + ' · ' + f(s.el)).join('\n')) + '">' + escaparHtml(fd(x.suspendidas[x.suspendidas.length - 1].el)) + '</span>' : ''}</td><td style="${td};color:${col(pct(x.sus, x.n))}">${pct(x.sus, x.n).toLocaleString('es-CO')} %</td></tr>`).join(''); };
       const nG = grupos.filter(g => !g.es).length, nI = grupos.filter(g => g.es).length;
       L.innerHTML = (r.datosDesde || r.ibanDesde ? `<p class="rb-sub tjDesde" style="margin:0 0 6px">📅 Hay datos desde el ${escaparHtml(r.datosDesde ? f(r.datosDesde) + ' (tarjetas con primeros 5)' : '—')}${r.ibanDesde ? ' · IBAN desde el ' + escaparHtml(f(r.ibanDesde)) : ''}</p>` : '') + `<div class="rb-g" style="grid-template-columns:repeat(4,1fr);margin-top:0"><div>Cuentas<b>${t.n | 0}</b></div><div>Activas<b style="color:#34d399">${t.act | 0}</b></div><div>Suspendidas<b style="color:#f87171">${t.sus | 0}</b></div><div>% susp.<b style="color:${col(Number(t.pct) || 0)}">${(Number(t.pct) || 0).toLocaleString('es-CO')} %</b></div></div>`
@@ -17807,6 +17874,7 @@
       const det = (a) => a.filter(Boolean).map(x => escaparHtml(x)).join(' · ');
       let tj = sin; const t = o.tarjeta;
       if (t && t.espana && d(t.iban4, 4).length === 4) tj = '<b class="font-mono text-white">IBAN …' + escaparHtml(d(t.iban4, 4)) + '</b>';
+      else if (t && /^\d{4}( \d{1,4})+ XXXX$/.test(String(t.m12 || ''))) tj = '<b class="font-mono text-white">' + escaparHtml(String(t.m12)) + '</b>';   /* 💳 u168 */
       else if (t && d(t.t4, 4).length === 4) { const p5 = String(t.t5 || '').replace(/\D/g, ''); tj = '<b class="font-mono text-white">' + escaparHtml((p5.length === 5 ? p5 : '') + '…' + d(t.t4, 4)) + '</b>' + (p5.length === 5 ? '' : gris('(sin los primeros 5: se puso antes de que se guardaran)')); }
       if (tj !== sin && t) { const x = det([t.salida, f(t.el), t.pago === false ? 'no quedó agregada' : '']); if (x) tj += '<br><span class="text-[11px] text-gray-400">Puesta por el robot' + (x ? ' · ' + x : '') + '</span>'; }
       let cr = sin; const c = o.creo;
@@ -20252,7 +20320,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u169';
+    const VERSION_PAGINA = '2026-11-12u171a';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -33864,7 +33932,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     }
     function pvpPintar(D) {
       const caja = document.getElementById('pvpEstado'), o = ((D && D.cola) || {})[pvp.id]; if (!o) return;
-      const logs = (o.log || []).slice(-4).map((l) => '<div class="truncate">' + escaparHtml(String(l)) + '</div>').join(''), est = String(o.estado || '');
+      const logs = (o.log || []).slice(-4).map((l) => '<div class="truncate">' + escaparHtml(tjTapaU168(l)) + '</div>').join(''), est = String(o.estado || '');
       let R = {}; try { R = JSON.parse(o.resultado || '{}') || {}; } catch (e) { R = {}; }
       if (pvp.limpia && est && est !== 'pendiente') { const lim = pvp.limpia; pvp.limpia = '';   // 💳 u127: el robot ya la tiene en su memoria; en la orden guardada queda la versión SIN tarjeta
         db.collection('secretos').doc('robots').set({ cola: { [pvp.id]: { url: 'https://www.primevideo.com/#epicrobot=' + lim, nombre: 'epicrobot:' + lim } } }, { merge: true }).catch(() => { pvp.limpia = lim; }); }
@@ -33872,8 +33940,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       if (est === 'pendiente' && o.avance === 'espera') h = '<div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-[11px] text-amber-100">⏳ <b>En espera</b> · ' + escaparHtml(String(o.motivo || 'Esperando a que tu salida principal esté en línea')) + '. Arranca sola cuando vuelva.</div>';   // ⏳ u131
       else if (est === 'pendiente') h = '<div class="p-2.5 rounded-xl bg-gray-800 border border-gray-700 text-[11px] text-gray-200">⏳ <b>En la fila del VPS</b> · empieza en segundos</div>';
       else if (est === 'trabajando') h = '<div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/40 text-[11px] text-sky-100 space-y-0.5"><p><i class="fa-solid fa-spinner fa-spin mr-1"></i><b>VPS trabajando</b>' + (o.pasos ? ' · paso ' + Math.min((o.paso || 0) + 1, o.pasos) + ' de ' + o.pasos : '') + '</p>' + (o.avance === 'pausa' && o.motivo ? '<p class="text-amber-200">⏸ ' + escaparHtml(o.motivo) + '</p>' : '') + logs + '</div>';
-      else if (est === 'listo') h = '<div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-[11px] text-emerald-200">🟢 <b>Listo</b>: ' + escaparHtml(pvp.correo) + ' · dirección puesta' + (R.pago === true ? ', tarjeta terminada en ' + escaparHtml(String(R.tarjeta4 || pvp.t4 || '')) + ' agregada' : '') + ' y en el carrito' + (R.prime === true ? ' · 👑 Prime gratis activado' : '') + (R.producto ? ' «' + escaparHtml(String(R.producto).slice(0, 50)) + '»' : '') + (R.precio ? ' ($' + escaparHtml(String(R.precio)) + ')' : '') + (o.ms ? ' · ' + Math.round(o.ms / 1000) + ' s' : '') + '</div>';
-      else h = '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-[11px] text-red-100 space-y-1"><p>🔴 <b>' + (est === 'ayuda' ? 'El robot necesita ayuda' : est === 'tiempo' ? 'Se acabó el tiempo' : 'El robot no pudo') + '</b>: ' + escaparHtml(o.motivo || '') + '</p>' + logs + (o.captura ? '<div id="pvpFoto"></div>' : '') + '</div>';
+      else if (est === 'listo') h = '<div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-[11px] text-emerald-200">🟢 <b>Listo</b>: ' + escaparHtml(pvp.correo) + ' · dirección puesta' + (R.pago === true ? ', tarjeta agregada (…XXXX)' : '') + ' y en el carrito' + (R.prime === true ? ' · 👑 Prime gratis activado' : '') + (R.producto ? ' «' + escaparHtml(String(R.producto).slice(0, 50)) + '»' : '') + (R.precio ? ' ($' + escaparHtml(String(R.precio)) + ')' : '') + (o.ms ? ' · ' + Math.round(o.ms / 1000) + ' s' : '') + '</div>';
+      else h = '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-[11px] text-red-100 space-y-1"><p>🔴 <b>' + (est === 'ayuda' ? 'El robot necesita ayuda' : est === 'tiempo' ? 'Se acabó el tiempo' : 'El robot no pudo') + '</b>: ' + escaparHtml(tjTapaU168(o.motivo || '')) + '</p>' + logs + (o.captura ? '<div id="pvpFoto"></div>' : '') + '</div>';
       if (caja) { caja.innerHTML = h; caja.classList.remove('hidden'); }
       if (o.captura && document.getElementById('pvpFoto')) { db.collection('secretos').doc('robots_captura').get().then((f) => { const x = f.exists ? f.data() : {}, el = document.getElementById('pvpFoto'); if (el && x.id === pvp.id && /^data:image\//.test(String(x.img || ''))) el.innerHTML = '<img src="' + x.img + '" alt="Pantalla del VPS" class="w-full rounded-lg border border-gray-700 mt-1">'; }).catch(() => {}); }
       if (est && !/^(pendiente|trabajando)$/.test(est) && pvp.fin !== pvp.id) {   // terminó: al historial (sin contraseña) y aviso, una sola vez
@@ -33903,12 +33971,12 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     }
     function pvcPintar(d) {
       const caja = document.getElementById('pvcEstado'), o = ((d && d.cola) || {})[pvc.id]; if (!o) return;
-      const logs = (o.log || []).slice(-4).map((l) => '<div class="truncate">' + escaparHtml(String(l)) + '</div>').join(''), est = String(o.estado || '');
+      const logs = (o.log || []).slice(-4).map((l) => '<div class="truncate">' + escaparHtml(tjTapaU168(l)) + '</div>').join(''), est = String(o.estado || '');
       let h = '';
       if (est === 'pendiente') h = '<div class="p-2.5 rounded-xl bg-gray-800 border border-gray-700 text-[11px] text-gray-200">⏳ <b>En la fila del VPS</b> · empieza en segundos</div>';
       else if (est === 'trabajando') h = '<div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/40 text-[11px] text-sky-100 space-y-0.5"><p><i class="fa-solid fa-spinner fa-spin mr-1"></i><b>VPS trabajando</b>' + (o.pasos ? ' · paso ' + Math.min((o.paso || 0) + 1, o.pasos) + ' de ' + o.pasos : '') + '</p>' + (o.avance === 'pausa' && o.motivo ? '<p class="text-amber-200">⏸ ' + escaparHtml(o.motivo) + '</p>' : '') + logs + '</div>';
       else if (est === 'listo') h = '<div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-[11px] text-emerald-200">✅ <b>Cuenta creada y verificada</b>: ' + escaparHtml(pvc.correo) + (o.ms ? ' · ' + Math.round(o.ms / 1000) + ' s' : '') + '</div>';
-      else h = '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-[11px] text-red-100 space-y-1"><p>✋ <b>' + (est === 'ayuda' ? 'El robot necesita ayuda' : est === 'tiempo' ? 'Se acabó el tiempo' : 'El robot no pudo') + '</b>: ' + escaparHtml(o.motivo || '') + '</p>' + logs + (o.captura ? '<div id="pvcFoto"></div>' : '') + '</div>';
+      else h = '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-[11px] text-red-100 space-y-1"><p>✋ <b>' + (est === 'ayuda' ? 'El robot necesita ayuda' : est === 'tiempo' ? 'Se acabó el tiempo' : 'El robot no pudo') + '</b>: ' + escaparHtml(tjTapaU168(o.motivo || '')) + '</p>' + logs + (o.captura ? '<div id="pvcFoto"></div>' : '') + '</div>';
       if (caja) { caja.innerHTML = h; caja.classList.remove('hidden'); }
       if (o.captura && document.getElementById('pvcFoto')) { db.collection('secretos').doc('robots_captura').get().then((f) => { const x = f.exists ? f.data() : {}, el = document.getElementById('pvcFoto'); if (el && x.id === pvc.id && /^data:image\//.test(String(x.img || ''))) el.innerHTML = '<img src="' + x.img + '" alt="Pantalla del VPS" class="w-full rounded-lg border border-gray-700 mt-1">'; }).catch(() => {}); }
       if (est && !/^(pendiente|trabajando)$/.test(est) && pvc.fin !== pvc.id) {   // terminó (bien o mal): queda en el historial y en la campana, una sola vez
