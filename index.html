@@ -4525,7 +4525,7 @@
           <input type="text" id="expNombre" placeholder="Ej: Juan Pérez" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
         </div>
         <div>
-          <label class="block text-xs text-gray-400 mb-1">WhatsApp (Opcional)</label>
+          <label class="block text-xs text-gray-400 mb-1">WhatsApp <span class="text-emerald-400">(obligatorio para clientes)</span></label>
           <input type="tel" id="expWhatsapp" placeholder="Ej: 3001234567" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
         </div>
         <div class="solo-admin">
@@ -9213,6 +9213,7 @@
 
             datosUsuarioNotif = dataU;
             renderizarNotificaciones();
+            try { waObligatorioRevisar(user, dataU); } catch (eWo) { console.warn('WhatsApp obligatorio', eWo); }   // 📱 u178
 
           } else {
             userSaldo = 0;
@@ -12795,6 +12796,8 @@
       const whatsapp = (function (v) { v = String(v || '').trim(); return (v.charAt(0) === '+' ? '+' : '') + v.replace(/\D/g, ''); })(document.getElementById('expWhatsapp').value);   // 📱 solo números (con + si es de otro país)
       const password = document.getElementById('expPassword').value;
       if (nombre && !nombreSoloLetrasOk(nombre)) { alert(MSG_NOMBRE_LETRAS); return; }
+      { const tE = (document.getElementById('expRol') || {}).value || 'cliente', pE = TIPOS_CUENTA_SELECT[tE] || ['cliente', ''];   // 📱 u178: el WhatsApp es obligatorio para clientes
+        if (pE[0] === 'cliente' && whatsapp.replace(/\D/g, '').length < 7) { alert('El WhatsApp es obligatorio para crear un cliente.'); return; } }
 
       if (password.length < 6) {
         alert("La contraseña temporal debe tener al menos 6 caracteres.");
@@ -20477,7 +20480,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u177';
+    const VERSION_PAGINA = '2026-11-12u178';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -30845,7 +30848,57 @@ async function pintarPanelWa() {
         if (!/popup-closed|cancelled-popup/.test(c)) { const tx = /unauthorized-domain|operation-not-allowed/.test(c) ? 'El inicio con Google aún no está activado. Entra con tu correo por ahora.' : /account-exists/.test(c) ? 'Ese correo ya tiene cuenta con contraseña: entra con tu correo y tu contraseña.' : 'No se pudo entrar con Google. Intenta de nuevo.'; if (err) { err.textContent = tx; err.classList.remove('hidden'); } try { mostrarToast(tx); } catch (e2) { alert(tx); } } }
       finally { if (b) b.disabled = false; } }
     try { auth.getRedirectResult().then((r) => { if (r && r.user) setTimeout(() => revisarDatosGoogle(r.user), 1200); }).catch(() => {}); } catch (e) { /* nada */ }
-    async function revisarDatosGoogle(u) { try { if (!u || !(u.providerData || []).some((x) => x.providerId === 'google.com')) return; let d = null;
+
+    // =================== 📱 u178 · WHATSAPP OBLIGATORIO (orden de Alex 10-dic) ===================
+    // Cualquier cliente sin WhatsApp válido (Google, ficha vieja…) no puede seguir hasta ponerlo. No se cierra con Esc ni tocando afuera.
+    function waFaltaEn(d) { const w = String((d && d.whatsapp) || '').trim(); return !w || /^sin whatsapp$/i.test(w) || w.replace(/\D/g, '').length < 7; }
+    let waObligUser = null, waObligData = null;
+    function waObligatorioRevisar(user, d) {
+      const V = document.getElementById('vistaWaObligatoria');
+      const exento = !user || !d || (typeof modoPruebaCliente !== 'undefined' && modoPruebaCliente) || esAdminSesionActual() || esModeradorSesion() || rolActual === 'proveedor' || rolActual === 'moderador' || (d.rol && d.rol !== 'cliente');
+      const falta = waFaltaEn(d);   // solo el WhatsApp bloquea: si ya tiene uno válido y falta el nombre, no sale (revisión u178)
+      if (exento || !falta) { if (V) V.remove(); waObligUser = null; return false; }
+      waObligUser = user; waObligData = d; if (V) return true;
+      const m = document.createElement('div'); m.id = 'vistaWaObligatoria'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+      m.className = 'fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm';
+      const inp = 'w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500';
+      m.innerHTML = `<div class="w-full max-w-sm rounded-3xl bg-gray-900 border border-emerald-500/40 p-5 shadow-2xl">
+        <p class="text-3xl text-center">📱</p><p class="text-lg font-black text-white text-center mt-1">Falta tu WhatsApp</p>
+        <p id="woSub" class="text-[12px] text-gray-400 text-center mt-1">Para usar tu cuenta necesitamos tu WhatsApp: por ahí te llegan tus cuentas, códigos y avisos.</p>
+        <label class="block text-xs text-gray-400 mt-4 mb-1">Tu nombre</label><input id="woNombre" maxlength="60" autocomplete="name" class="${inp}">
+        <label class="block text-xs text-gray-400 mt-3 mb-1">Tu WhatsApp</label><div class="flex gap-2"><select id="woPais" class="shrink-0 w-[118px] bg-gray-800 border border-gray-700 rounded-xl px-2 py-2.5 text-sm text-white focus:outline-none"></select><input id="woWa" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" class="flex-1 min-w-0 ${inp}"></div>
+        <p id="woErr" class="hidden text-[11.5px] text-red-300 mt-2"></p>
+        <button type="button" id="woBtn" onclick="waObligatorioGuardar()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-black py-3 rounded-xl text-[15px] mt-4">Guardar y seguir</button>
+        <button type="button" onclick="cerrarSesion()" class="w-full mt-3 text-[11px] text-gray-500 underline">Cerrar sesión</button></div>`;
+      document.body.appendChild(m);
+      const sel = document.getElementById('woPais'); sel.innerHTML = PAISES_WA.map((p) => '<option value="' + p[0] + '">' + p[1] + ' +' + p[2] + '</option>').join('');
+      try { sel.value = (PAISES_WA.some((p) => p[0] === d.pais) ? d.pais : paisPorZonaHoraria()) || 'CO'; } catch (e) { sel.value = 'CO'; }
+      document.getElementById('woNombre').value = String(d.nombre || user.displayName || '').trim().slice(0, 60);
+      if (user.email) document.getElementById('woSub').textContent = 'Entraste con ' + user.email + '. Para seguir necesitamos tu WhatsApp: por ahí te llegan tus cuentas, códigos y avisos.';
+      return true;
+    }
+    async function waObligatorioGuardar() {
+      const u = auth.currentUser; if (!u || !waObligUser || u.uid !== waObligUser.uid) return; const d = waObligData || {};
+      const err = document.getElementById('woErr'), b = document.getElementById('woBtn'), falla = (t) => { err.textContent = t; err.classList.remove('hidden'); };
+      const nombre = String(document.getElementById('woNombre').value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      const paisSel = PAISES_WA.find((x) => x[0] === document.getElementById('woPais').value) || PAISES_WA[0];
+      const dig = waNacional(paisSel[0], document.getElementById('woWa').value), whatsapp = paisSel[0] === 'CO' ? dig.slice(-10) : '+' + paisSel[2] + ' ' + dig;
+      if (nombre.length < 2) return falla('Escribe tu nombre.'); if (!nombreSoloLetrasOk(nombre)) return falla(MSG_NOMBRE_LETRAS); { const eWa = waErrorPais(paisSel[0], dig); if (eWa) return falla(eWa); }
+      err.classList.add('hidden'); b.disabled = true; b.textContent = 'Guardando…';
+      try {
+        const waGuardado = String(d.whatsapp || '').replace(/\D/g, ''), mismoQueElSuyo = !!waGuardado && waGuardado.slice(-10) === whatsapp.replace(/\D/g, '').slice(-10);   // su propio número no cuenta como «de otra cuenta»
+        if (!mismoQueElSuyo && await waYaRegistrado(whatsapp)) { falla('Ese WhatsApp ya está registrado en otra cuenta. Si es tuyo, recupera esa cuenta o escribe otro número.');
+          try { abrirWaRepetido(whatsapp); const r = document.getElementById('modalWaRepetido'); if (r) r.style.zIndex = '140'; } catch (e) { /* nada */ } return; }
+        await db.collection('usuarios').doc(u.uid).set({ nombre, whatsapp }, { merge: true });
+        try { await db.collection('usuarios').doc(u.uid).set({ pais: paisSel[0], paisCodigo: paisSel[2] }, { merge: true }); } catch (e) { /* si las reglas no lo dejan, queda en el WhatsApp */ }
+        if (!d.fechaRegistro) { try { await db.collection('usuarios').doc(u.uid).set({ fechaRegistro: d.primer_ingreso || new Date().toISOString() }, { merge: true }); } catch (e) { /* nada */ } }
+        const V = document.getElementById('vistaWaObligatoria'); if (V) V.remove(); waObligUser = null; mostrarToast('🎉 ¡Listo! Ya eres cliente VIP 👑');
+        if (obtenerBackendUrl()) setTimeout(() => { llamarBackend('vincular_invitado', {}).then((r) => { if (r && r.unido) mostrarToast('🔗 Tus compras por WhatsApp ya están en tu cuenta'); try { inv537Pintar(r); } catch (e5) { /* 🔗 u159 */ } }).catch(() => {}); }, 1500);
+      } catch (e) { falla('No se pudo guardar: ' + (e.message || e)); }
+      finally { b.disabled = false; b.textContent = 'Guardar y seguir'; }
+    }
+    async function revisarDatosGoogle(u) { return;   // 📱 u178: lo pide la pantalla obligatoria (waObligatorioRevisar), que no se puede cerrar
+      try { if (!u || !(u.providerData || []).some((x) => x.providerId === 'google.com')) return; let d = null;
         for (let k = 0; k < 6 && !(d && d.exists); k++) { d = await db.collection('usuarios').doc(u.uid).get(); if (!d.exists) await new Promise((ok) => setTimeout(ok, 800)); }
         const x = d && d.exists ? d.data() : {}, wa = String(x.whatsapp || ''); if (x.nombre && wa && wa !== 'Sin WhatsApp') return;
         const sel = document.getElementById('dgPais'); if (sel && !sel.options.length) sel.innerHTML = PAISES_WA.map((p) => '<option value="' + p[0] + '">' + p[1] + ' +' + p[2] + '</option>').join('');
