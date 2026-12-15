@@ -2788,6 +2788,18 @@
             <div id="pvcEstado" class="hidden"></div>
           </details>
         </div>
+        <div class="rb-card hidden" id="t649Card">   <!-- 🧪 u180 (Alex 14-dic): tanda de páginas · crear en paralelo · descarte -->
+          <div class="rb-t"><span>🧪 Tanda de páginas</span><button type="button" onclick="t649Cargar()" class="rb-btn s mini">↻</button></div>
+          <p class="rb-sub">Prueba cada página con el teléfono y con cada ubicación de VPN. Las que crean suben de puntaje. Solo sale de la rotación lo que dio CAPTCHA en TODAS sus salidas.</p>
+          <div class="rb-sec">
+            <label class="flex items-center justify-between text-[12px] text-gray-200 cursor-pointer" style="gap:8px"><span>⚡ Crear en paralelo <span class="rb-sub">(todos los equipos listos, 15 min cada uno)</span></span><input type="checkbox" id="t649Par" onchange="t649Op(this.checked ? 'paralelo_on' : 'paralelo_off')" class="w-4 h-4 accent-amber-500"></label>
+            <label class="flex items-center justify-between text-[12px] text-gray-200 cursor-pointer" style="gap:8px;margin-top:6px"><span>🗑 Descartar lo que siempre da CAPTCHA <span class="rb-sub">(después de probar todas las salidas)</span></span><input type="checkbox" id="t649Desc" onchange="t649Op(this.checked ? 'descarte_on' : 'descarte_off')" class="w-4 h-4 accent-amber-500"></label>
+            <button type="button" id="t649BtnTanda" onclick="t649Tanda()" class="rb-btn m" style="width:100%;margin-top:8px">🧪 Empezar la tanda</button>
+            <div id="t649Avance" class="text-[12px] text-gray-200" style="margin-top:8px"></div>
+          </div>
+          <div id="t649Fuera" class="rb-sec hidden"></div>
+          <details class="rb-sec"><summary class="text-[12px] text-gray-200 cursor-pointer" style="font-weight:800">Páginas y ubicaciones</summary><div id="t649Tabla" class="text-[11.5px]" style="margin-top:6px"></div></details>
+        </div>
         <div class="rb-card">
           <div class="rb-t"><span>🛒 Dirección, tarjeta y Prime</span></div>
           <div class="space-y-3">
@@ -8175,7 +8187,7 @@
       document.getElementById('ajusteTelegramBotUrl').value = ajustesGeneralesConfig.telegramBotUrl || '';
       document.getElementById('ajusteWhatsappNumero').value = ajustesGeneralesConfig.whatsappNumero || '';
       { const e = document.getElementById('ajusteDominioTienda'); if (e) e.value = dominioActual(); }
-      { const e = document.getElementById('ajusteMaxSobrePedido'); if (e) e.value = maxSobrePedidoCliente(); }
+      { const e = document.getElementById('ajusteMaxSobrePedido'); if (e) e.value = (parseInt(ajustesGeneralesConfig && ajustesGeneralesConfig.maxSobrePedido, 10) > 0 ? Math.min(1000, parseInt(ajustesGeneralesConfig.maxSobrePedido, 10)) : 50); }   // u179: el campo muestra el valor GUARDADO, nunca 100000
       { const e = document.getElementById('ajusteSpEspera'), b = document.getElementById('ajusteSpBloque'), a = ajustesGeneralesConfig || {}; if (e) e.value = a.sobrePedidoEsperaH !== undefined && a.sobrePedidoEsperaH !== '' ? a.sobrePedidoEsperaH : 4; if (b) b.value = a.sobrePedidoBloque || 5; }
       document.getElementById('ajusteClaveAmazon').value = ajustesGeneralesConfig.claveAmazon || '';
       document.getElementById('ajusteMinRecarga').value = ajustesGeneralesConfig.minRecarga || 5000;
@@ -20480,7 +20492,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u178';
+    const VERSION_PAGINA = '2026-11-12u180';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -22934,7 +22946,7 @@
       document.getElementById('poNombre').textContent = prod.nombre;
       document.getElementById('poCantidad').value = String(prod.minCompra || 1);
       poTotal();
-      try { const mxP = datosEncargo(prod).max; const ic = document.getElementById('poCantidad'); if (ic) { ic.max = String(mxP); ic.placeholder = 'Máximo ' + mxP; } const lbl = ic && ic.parentElement; if (lbl && lbl.firstChild && lbl.firstChild.nodeType === 3) lbl.firstChild.textContent = '¿Cuántas necesitas? (máximo ' + mxP + ')'; } catch (e) { /* nada */ }
+      try { const mxP = datosEncargo(prod).max; const ic = document.getElementById('poCantidad'); if (ic) { ic.max = String(mxP); ic.placeholder = mxP >= SP648_SIN_TOPE - 5000 ? 'Cantidad' : 'Máximo ' + mxP; } const lbl = ic && ic.parentElement; if (lbl && lbl.firstChild && lbl.firstChild.nodeType === 3) lbl.firstChild.textContent = (mxP >= SP648_SIN_TOPE - 5000 ? '¿Cuántas necesitas?' : '¿Cuántas necesitas? (máximo ' + mxP + ')'); } catch (e) { /* nada */ }
       m.classList.remove('hidden'); m.style.display = 'flex';
     }
     function cerrarPreorden() { const m = document.getElementById('modalPreorden'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } }
@@ -23033,9 +23045,10 @@
       return { encargoActivo: on, encargoMax: mx, encargoCupo: cu };
     }
     // Sobre pedido: se puede pedir hasta el stock que hay (o 50 si está agotado). El servidor aplica la misma regla.
-    function datosEncargo(prod) { const sn = (snapshotInventario && snapshotInventario[prod.docId]) || {}, st = Math.max(0, Number(prod.stock) || 0); return { activo: (prod.encargoActivo !== undefined ? prod.encargoActivo : sn.encargoActivo) === true, max: Math.max(0, Math.min(maxSobrePedidoCliente(), st > 0 ? st : maxSobrePedidoCliente()) - sobrePedidoMioEnFila(prod.docId)) }; }
+    function datosEncargo(prod) { const sn = (snapshotInventario && snapshotInventario[prod.docId]) || {}, st = Math.max(0, Number(prod.stock) || 0); return { activo: (prod.encargoActivo !== undefined ? prod.encargoActivo : sn.encargoActivo) === true, max: Math.max(0, Math.min(maxSobrePedidoCliente(), st > 0 && !spSinTope() ? st : maxSobrePedidoCliente()) - sobrePedidoMioEnFila(prod.docId)) }; }
     // Máximo sobre pedido por cliente y por producto (Ajustes Generales; 50 por defecto) y lo que ya tengo en fila
-    function maxSobrePedidoCliente() { const n = parseInt(ajustesGeneralesConfig && ajustesGeneralesConfig.maxSobrePedido, 10); return n > 0 ? Math.min(1000, n) : 50; }
+    const SP648_SIN_TOPE = 100000; function spSinTope() { try { return !(ajustesGeneralesConfig && ajustesGeneralesConfig.sinTopeSobrePedido === false); } catch (e) { return true; } }   // 🔓 u179
+    function maxSobrePedidoCliente() { if (spSinTope()) return SP648_SIN_TOPE; const n = parseInt(ajustesGeneralesConfig && ajustesGeneralesConfig.maxSobrePedido, 10); return n > 0 ? Math.min(1000, n) : 50; }
     function sobrePedidoMioEnFila(id) { try { const L = (typeof misPreordenes !== 'undefined' && Array.isArray(misPreordenes)) ? misPreordenes : []; return L.filter(x => x && x.productoId === id && (x.estado === 'pendiente' || x.estado === 'parcial')).reduce((t, x) => t + Math.max(0, (parseInt(x.cantidad, 10) || 0) - (parseInt(x.entregadas, 10) || 0)), 0); } catch (e) { return 0; } }
 
 
@@ -25031,7 +25044,7 @@
       const st = Number(p.stock) || 0, minC = Math.max(1, parseInt(p.minCompra, 10) || 1), m2 = marcaDeProducto(p);
       const maxC = maxTarjeta(p, st), minE = minTarjeta(p, st), ini = Math.min(Math.max(minE, parseInt(cantidadInicial, 10) || 1), Math.max(maxC, 1));   // 🔒 u130
       m.innerHTML = `<div class="w-full max-w-sm rounded-3xl bg-gray-900 border border-gray-700 p-4 shadow-2xl max-h-[85vh] overflow-y-auto" style="animation:credEntrar .25s ease-out;margin-bottom:max(0px, env(safe-area-inset-bottom))">
-        <div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-[10px] font-black tracking-[0.2em] uppercase" style="color:${m2.color}">${escaparHtml(m2.etiqueta)}</p><p class="text-base font-black text-white leading-snug">${escaparHtml(p.nombre)}</p><p class="text-xs text-gray-400 mt-0.5">${st ? `<span class="${st <= 5 ? 'text-amber-300' : 'text-emerald-300'} font-bold">${veCantidadDe(p) ? st + ' disponibles' : textoStockCliente(st)}</span>` : (sobrePedidoTarjeta(p) ? `<span class="text-sky-300 font-bold">📦 sobre pedido · hasta ${sobrePedidoTarjeta(p).max}</span>` : '<span class="text-amber-300 font-bold">Vuelve pronto</span>')}</p></div><div class="flex items-start gap-2 shrink-0"><div class="text-right leading-none pt-0.5">${promoDeProducto(p).precio < (Number(p.precio) || 0) ? `<p class="text-[11px] text-gray-500 line-through">${precioVista(Number(p.precio) || 0)}</p>` : ''}<p class="text-2xl font-black text-white" style="text-shadow:0 1px 10px rgba(0,0,0,.45)">${precioVista(promoDeProducto(p).precio)}</p><p class="text-[10px] text-gray-400 font-bold mt-1">${textoSecundarioVista(promoDeProducto(p).precio) ? textoSecundarioVista(promoDeProducto(p).precio) + ' · ' : ''}c/u</p></div><button type="button" onclick="cerrarCompraRapida()" class="w-8 h-8 shrink-0 rounded-full bg-gray-800 text-gray-300"><i class="fa-solid fa-xmark"></i></button></div></div>
+        <div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-[10px] font-black tracking-[0.2em] uppercase" style="color:${m2.color}">${escaparHtml(m2.etiqueta)}</p><p class="text-base font-black text-white leading-snug">${escaparHtml(p.nombre)}</p><p class="text-xs text-gray-400 mt-0.5">${st ? `<span class="${st <= 5 ? 'text-amber-300' : 'text-emerald-300'} font-bold">${veCantidadDe(p) ? st + ' disponibles' : textoStockCliente(st)}</span>` : (sobrePedidoTarjeta(p) ? `<span class="text-sky-300 font-bold">📦 sobre pedido${sobrePedidoTarjeta(p).max >= SP648_SIN_TOPE - 5000 ? '' : ' · hasta ' + sobrePedidoTarjeta(p).max}</span>` : '<span class="text-amber-300 font-bold">Vuelve pronto</span>')}</p></div><div class="flex items-start gap-2 shrink-0"><div class="text-right leading-none pt-0.5">${promoDeProducto(p).precio < (Number(p.precio) || 0) ? `<p class="text-[11px] text-gray-500 line-through">${precioVista(Number(p.precio) || 0)}</p>` : ''}<p class="text-2xl font-black text-white" style="text-shadow:0 1px 10px rgba(0,0,0,.45)">${precioVista(promoDeProducto(p).precio)}</p><p class="text-[10px] text-gray-400 font-bold mt-1">${textoSecundarioVista(promoDeProducto(p).precio) ? textoSecundarioVista(promoDeProducto(p).precio) + ' · ' : ''}c/u</p></div><button type="button" onclick="cerrarCompraRapida()" class="w-8 h-8 shrink-0 rounded-full bg-gray-800 text-gray-300"><i class="fa-solid fa-xmark"></i></button></div></div>
         ${htmlInfoFicha(p)}
         ${maxC > 0 ? `<div class="flex items-center justify-between gap-3 mt-4"><div><p class="text-[10px] text-gray-400">Total</p><p id="crTotal" class="text-xl font-black text-white">$0</p><p id="crTotalAlt" class="text-[10px] text-gray-400 font-semibold"></p></div>
           <div class="flex items-center bg-gray-800 border border-gray-700 rounded-xl p-0.5"><button type="button" onclick="crCambiar(-1)" class="w-9 h-9 rounded-lg bg-gray-700/60 text-white font-black">-</button><input id="crCant" type="number" inputmode="numeric" value="${ini}" min="${minE}" max="${maxC}" onfocus="this.select()" oninput="crRecalcular()" onchange="crCambiar(0)" class="w-14 text-center bg-transparent text-white font-bold focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="crCambiar(1)" class="w-9 h-9 rounded-lg bg-gray-700/60 text-white font-black">+</button></div></div>
@@ -25114,7 +25127,7 @@
         <p id="mixto_${id}" class="hidden"></p></div>`;
     }
     // Texto claro del máximo: lo disponible ya + lo que se puede encargar
-    function textoMaximoPedido(prod) { const st = Number(prod.stock) || 0, enc = datosEncargo(prod).max, max = st + enc; return { st, enc, max, msg: stockOculto(prod) ? `Una parte te llega al instante y el resto sobre pedido, apenas esté lista.\n\n¿Cuántas necesitas en total? (máximo ${max})` : `Hay ${st} para entrega inmediata y puedes encargar hasta ${enc} más, que te llegan cuando entre stock.\n\n¿Cuántas necesitas en total? (máximo ${max})` }; }   // 👁 u66
+    function textoMaximoPedido(prod) { const st = Number(prod.stock) || 0, enc = datosEncargo(prod).max, max = st + enc; return { st, enc, max, msg: stockOculto(prod) ? `Una parte te llega al instante y el resto sobre pedido, apenas esté lista.\n\n¿Cuántas necesitas en total?${max >= SP648_SIN_TOPE - 5000 ? '' : ` (máximo ${max})`}` : `Hay ${st} para entrega inmediata y puedes encargar ${enc >= SP648_SIN_TOPE - 5000 ? 'las que necesites' : 'hasta ' + enc} más, que te llegan cuando entre stock.\n\n¿Cuántas necesitas en total?${max >= SP648_SIN_TOPE - 5000 ? '' : ` (máximo ${max})`}` }; }   // 👁 u66
     async function crElegirPedido(sel) {
       const p = catalogoUnificado.find(x => x.docId === crId), i = document.getElementById('crCant'); if (!p || !i) return;
       if (sel.value === 'otra') { const t = textoMaximoPedido(p); const r = await pedirNumeroModal('¿Cuántas necesitas?', t.msg, Math.min(t.max, t.st + 10), t.max); if (!r) { sel.value = ''; return; } i.value = String(Math.max(1, Math.min(t.max, parseInt(r, 10) || 1))); }
@@ -28010,7 +28023,7 @@
         <p class="text-[12px] font-bold text-white text-center leading-tight line-clamp-2 min-h-[30px]">${escaparHtml(p.nombre || '')}</p>
         <p class="text-center mt-1 leading-none">${pr.tachado ? `<s class="text-[10px] text-gray-400 font-semibold mr-1">${precioVista(pr.tachado)}</s>` : ''}<span class="text-[17px] font-black text-white">${precioVista(pr.precio)}</span>${htmlUsdMini(pr.precio, 'block text-[10px] text-gray-400 font-semibold mt-1')}${pr.pct ? `<span class="ml-1 align-middle text-[9px] font-black px-1.5 py-0.5 rounded-md bg-red-600 text-white">-${pr.pct}%</span>` : ''}</p>
         ${pr.regaloTxt ? `<p class="text-[10px] text-center mt-1 font-bold text-purple-300 leading-tight">🎁 ${escaparHtml(pr.regaloTxt)}</p>` : (pr.desde ? `<p class="text-[10px] text-center mt-1 font-bold text-emerald-300">💰 Desde ${formatoCOP(pr.desde.precio)}</p>` : '')}
-        <p class="flex items-center justify-center gap-1 text-[10px] text-gray-400 mt-1">${sp ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black">📦 Sobre pedido · hasta ${sp.max}</span>` : htmlBateriaMini(st) + ' ' + (ag ? '<span class="text-amber-300 font-bold">Vuelve pronto</span>' : '<span>' + (veCantidadDe(p) ? st + ' disponibles' : textoStockCliente(st)) + '</span>')}</p>
+        <p class="flex items-center justify-center gap-1 text-[10px] text-gray-400 mt-1">${sp ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/50 text-sky-200 font-black">📦 Sobre pedido${sp.max >= SP648_SIN_TOPE - 5000 ? '' : ' · hasta ' + sp.max}</span>` : htmlBateriaMini(st) + ' ' + (ag ? '<span class="text-amber-300 font-bold">Vuelve pronto</span>' : '<span>' + (veCantidadDe(p) ? st + ' disponibles' : textoStockCliente(st)) + '</span>')}</p>
       </button>`;
     }
     function htmlFranjaPromos(lista) {
@@ -33835,7 +33848,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       try { const d = await db.collection('secretos').doc('robots_amazon').get(), c = (d.exists && d.data().crear) || {}, g = (id) => document.getElementById(id);
         if (c.nombre && g('pvcNombre') && (!g('pvcNombre').value || g('pvcNombre').value === 'Amazon')) g('pvcNombre').value = c.nombre;
         if (c.pass && g('pvcPass') && !g('pvcPass').value) g('pvcPass').value = c.pass;
-        if (c.url && g('pvcUrl') && PVC_URL_OK.test(c.url)) g('pvcUrl').value = c.url; pvcPoblarDestino(c.destino || ''); pvcAutoPintar(d.exists ? d.data().auto : null); try { sdPintar(d.exists ? d.data().stockDestino : null); } catch (e3) { /* nada */ } vpnCargar(); try { pgcCargar(); } catch (e4) { /* 🌐 u158 */ } } catch (e) { try { pvcPoblarDestino(''); } catch (e2) { /* nada */ } } }
+        if (c.url && g('pvcUrl') && PVC_URL_OK.test(c.url)) g('pvcUrl').value = c.url; pvcPoblarDestino(c.destino || ''); pvcAutoPintar(d.exists ? d.data().auto : null); try { sdPintar(d.exists ? d.data().stockDestino : null); } catch (e3) { /* nada */ } vpnCargar(); try { pgcCargar(); } catch (e4) { /* 🌐 u158 */ } try { t649Cargar(); } catch (e5) { /* 🧪 u180 */ } } catch (e) { try { pvcPoblarDestino(''); } catch (e2) { /* nada */ } } }
     // 🔁 u106 (Alex: «que lo haga cada 1 hora de forma automática»): el interruptor vive en la parte privada (secretos/robots_amazon.auto); el que crea es el servidor
     // 🌍 u108: salida del robot de Amazon. Los .conf viven en la parte privada (secretos/robots_vpn) y nunca en la página.
     // 🌍 u112: UNA VPN PARA TODOS LOS ROBOTS. Los archivos y la llave viven en un solo lugar (ventana «VPN de los robots»); cada robot solo elige su salida.
@@ -34011,8 +34024,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     // 🔒 u121 · REGLA DE ALEX (16-nov): «los robots no son visibles en las otras tiendas, solo en la mía». La copia de las tiendas ya esconde Prime Video y Netflix;
     //    esto es el candado propio: en una tienda (window.EPIC_TIENDA) nada de los robots se muestra ni se abre, aunque se llegue por otro camino.
     (function robotsSoloEnEpic() { if (!window.EPIC_TIENDA) return;
-      try { const st = document.createElement('style'); st.textContent = '#modalRobotNetflix, #modalVpn, #adminSecPrimevideo, #tabBtnPrimevideo, select.navSel, select.vpnSel, [data-nav-estado], [data-vpn-estado], [onclick*="abrirRobotNetflix"], [onclick*="CrearEnVps"], [onclick*="pvpEnVps"], [onclick*="vpnAbrir"], [onclick*="ejecutarRobotAmazon"], #tabBtnDominios, [onclick*="abrirPanelDominios"] { display: none !important; }'; (document.head || document.documentElement).appendChild(st); } catch (e) { /* nada */ }
-      const tapar = () => { ['abrirRobotNetflix', 'vpnAbrir', 'pvcCrearEnVps', 'pvpEnVps', 'ejecutarRobotAmazon', 'navElegir', 'vpnElegir', 'navCargar', 'pvpSubir', 'pvpPrimeGuardar', 'pvpSoloGuardar', 'vpnParaleloGuardar', 'vpnExtraGuardar', 'pvpDescansoGuardar', 'vpnOauthGuardar', 'vpnTerceroGuardar'].forEach((f) => { try { if (typeof window[f] === 'function' && !window[f].__soloEpic) { const n = function () { return false; }; n.__soloEpic = true; window[f] = n; } } catch (e) { /* nada */ } }); };
+      try { const st = document.createElement('style'); st.textContent = '#modalRobotNetflix, #modalVpn, #adminSecPrimevideo, #tabBtnPrimevideo, select.navSel, select.vpnSel, [data-nav-estado], [data-vpn-estado], [onclick*="abrirRobotNetflix"], [onclick*="CrearEnVps"], [onclick*="pvpEnVps"], [onclick*="vpnAbrir"], [onclick*="ejecutarRobotAmazon"], #tabBtnDominios, [onclick*="abrirPanelDominios"], #t649Card { display: none !important; }'; (document.head || document.documentElement).appendChild(st); } catch (e) { /* nada */ }
+      const tapar = () => { ['t649Cargar', 't649Op', 't649Tanda', 't649Reponer', 'abrirRobotNetflix', 'vpnAbrir', 'pvcCrearEnVps', 'pvpEnVps', 'ejecutarRobotAmazon', 'navElegir', 'vpnElegir', 'navCargar', 'pvpSubir', 'pvpPrimeGuardar', 'pvpSoloGuardar', 'vpnParaleloGuardar', 'vpnExtraGuardar', 'pvpDescansoGuardar', 'vpnOauthGuardar', 'vpnTerceroGuardar'].forEach((f) => { try { if (typeof window[f] === 'function' && !window[f].__soloEpic) { const n = function () { return false; }; n.__soloEpic = true; window[f] = n; } } catch (e) { /* nada */ } }); };
       tapar(); document.addEventListener('DOMContentLoaded', tapar); window.addEventListener('load', tapar); })();
     function vpnPintarVentana() { const L = document.getElementById('vpnLista'), E = document.getElementById('vpnLlaveEstado'), A = document.getElementById('vpnAviso'); if (!L) return;
       const C = vpnD.C || {}, ids = vpnD.ids || [], enUso = (id) => Object.keys(VPN_ROBOT).filter((p) => String((vpnD.salidas || {})[p] || (p === 'amazon' ? vpnD.vieja : '') || 'sin') === id);
@@ -34370,6 +34383,36 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       const hora = d.toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' }).replace(/[\s  ]+/g, ' '); return dd + '-' + rbMes[mm - 1] + ' ' + hora; } catch (e) { return String(iso || ''); } }
     function rbPausasVivas(ahora) { const P = (vpnCasa.R && vpnCasa.R.salida && Array.isArray(vpnCasa.R.salida.vpnPausas)) ? vpnCasa.R.salida.vpnPausas : [];
       return P.filter((x) => x && x.ciudad && Date.parse(x.hasta) > (ahora || Date.now())); }
+    // 🧪 u180 · TANDA DE PÁGINAS (Alex 14-dic). Todo por el servidor (Mary 649, acción amz_tanda649); sin esa acción la tarjeta no se muestra. Solo la tienda de Alex.
+    let t649D = null, t649Ocupado = false;
+    function t649Nom(cod) { cod = String(cod || ''); if (cod === 'tel') return '📱 Teléfono (sin VPN)'; try { const nom = (typeof RB_CIUDADES !== 'undefined' && RB_CIUDADES[cod.toUpperCase()]) || ''; return nom ? nom + ' (' + cod.slice(0, 2).toUpperCase() + ')' : cod; } catch (e) { return cod; } }
+    async function t649Cargar() { if (window.EPIC_TIENDA) return false; const card = document.getElementById('t649Card'); if (!card) return false; let r = null;
+      try { r = await llamarBackend('amz_tanda649', { op: 'leer', __sinAviso: true }); } catch (e) { r = null; }
+      if (!r || !r.ok) { card.classList.add('hidden'); return false; } card.classList.remove('hidden'); t649Pintar(r); return true; }
+    function t649Pintar(r) { t649D = r; const g = (id) => document.getElementById(id); if (!r || !r.ok || !g('t649Card')) return;
+      if (g('t649Par')) g('t649Par').checked = r.paralelo === true; if (g('t649Desc')) g('t649Desc').checked = r.descarte === true;
+      const t = r.tanda, viva = !!(t && t.activo), b = g('t649BtnTanda'); if (b) { b.textContent = viva ? '⏹ Parar la tanda' : '🧪 Empezar la tanda'; b.className = viva ? 'rb-btn s' : 'rb-btn m'; b.style.width = '100%'; b.style.marginTop = '8px'; }
+      const pct = r.parejas ? Math.round(100 * r.conVeredicto / r.parejas) : 0, eq = r.equipos || {};
+      if (g('t649Avance')) g('t649Avance').innerHTML = '<div>' + (viva ? '🟢 Corriendo desde ' + escaparHtml(String(t.desde || '').slice(0, 16).replace('T', ' ')) + ' UTC' : t ? '⚪ Terminada' + (t.motivoFin ? ' · ' + escaparHtml(t.motivoFin) : '') : '⚪ Nunca empezó') + '</div>'
+        + '<div style="background:#1f2937;border-radius:6px;height:8px;margin:6px 0;overflow:hidden"><div style="background:#f59e0b;height:8px;width:' + pct + '%"></div></div>'
+        + '<div class="rb-sub">🎯 ' + (r.conVeredicto || 0) + ' de ' + (r.parejas || 0) + ' parejas con resultado (' + pct + ' %) · faltan ' + (r.faltan || 0) + ' · equipos listos: ' + ((eq.listos || []).length) + ' · en curso: ' + (r.enCurso || 0) + '</div>';
+      const fuera = (r.descartadas || []).map((x) => ({ cod: x.host, txt: x.host, n: x.captcha || 0, s: x.salidas || 0, que: 'salidas' })).concat((r.descartadasCiu || []).map((x) => ({ cod: x.ciudad, txt: t649Nom(x.ciudad), n: x.captcha || 0, s: x.paginas || 0, que: 'páginas' })));
+      const pend = r.porDescartar || {}, pn = (pend.paginas || []).length + (pend.ciudades || []).length;
+      const F = g('t649Fuera'); if (F) { F.classList.toggle('hidden', !fuera.length && !pn);
+        F.innerHTML = '<p style="font-weight:800;color:#fff;font-size:12px;margin:0">🗑 Fuera de la rotación</p>' + (fuera.length ? fuera.map((x) => '<div class="flex items-center gap-2" style="margin-top:4px"><span class="flex-1 min-w-0 truncate text-[12px] text-gray-200">' + escaparHtml(x.txt) + ' <span class="rb-sub">· ' + x.n + ' CAPTCHA en ' + x.s + ' ' + x.que + '</span></span><button type="button" class="rb-btn s mini" data-t649="' + escaparHtml(String(x.cod)) + '" onclick="t649Reponer(this.getAttribute(\'data-t649\'))">↩️ Reponer</button></div>').join('') : '<p class="rb-sub">Nada descartado.</p>')
+          + (pn && r.descarte !== true ? '<p class="rb-sub">Con el descarte prendido saldrían: ' + escaparHtml((pend.paginas || []).concat((pend.ciudades || []).map(t649Nom)).join(', ')) + '</p>' : ''); }
+      const fila = (nom, x, tot) => '<tr><td class="truncate" style="max-width:160px">' + escaparHtml(nom) + (x.salvada ? ' ✅' : '') + '</td><td>' + (x.probadas || 0) + '/' + tot + '</td><td>' + (x.intentos || 0) + '</td><td>' + (x.creadas || 0) + '</td><td>' + (x.captcha || 0) + '</td></tr>';
+      const tabla = (tit, L, k, nomF) => '<div style="font-weight:800;color:#fff;margin-top:6px">' + tit + '</div><table style="width:100%;border-collapse:collapse" class="text-gray-300"><tr class="rb-sub"><td></td><td>probada</td><td>intentos</td><td>✅</td><td>🧩</td></tr>' + (L || []).slice().sort((a, b) => (b.creadas || 0) - (a.creadas || 0) || (a.intentos || 0) - (b.intentos || 0)).map((x) => fila(nomF(x[k]), x, x.salidas || x.paginas || 0)).join('') + '</table>';
+      if (g('t649Tabla')) g('t649Tabla').innerHTML = (r.paginas || []).length ? tabla('Páginas', r.paginas, 'host', (h) => h) + tabla('Salidas', r.ciudades, 'ciudad', t649Nom) : '<p class="rb-sub">Sin páginas en la rotación.</p>'; }
+    async function t649Op(op, clave) { if (window.EPIC_TIENDA || t649Ocupado) return false; t649Ocupado = true;
+      try { const r = await llamarBackend('amz_tanda649', Object.assign({ op: op }, clave ? { clave: clave } : {}));
+        if (!r || !r.ok) { mostrarToast('⚠️ ' + ((r && r.error) ? r.error : 'No pude guardar.')); await t649Cargar(); return false; }
+        if (r.msg) mostrarToast(r.msg); t649Pintar(r); return true; } catch (e) { mostrarToast('⚠️ No pude guardar.'); return false; } finally { t649Ocupado = false; } }
+    async function t649Tanda() { if (window.EPIC_TIENDA) return false; const viva = !!(t649D && t649D.tanda && t649D.tanda.activo);
+      if (!await confirmarModal(viva ? '¿Parar la tanda de páginas? Lo ya probado queda en el puntaje.' : '¿Empezar la tanda? Cada página se prueba con el teléfono y con cada ubicación de VPN, usando todos los equipos con «Crear» prendido.', { textoAceptar: viva ? 'Sí, parar' : 'Sí, empezar' })) return false;
+      return t649Op(viva ? 'tanda_off' : 'tanda_on'); }
+    async function t649Reponer(cod) { if (window.EPIC_TIENDA || !cod) return false;
+      if (!await confirmarModal('¿Reponer «' + t649Nom(cod) + '»? Vuelve a la rotación ya y cuenta desde cero.', { textoAceptar: 'Sí, reponer' })) return false; return t649Op('reponer', cod); }
     // ⛔ u160 · «QUITAR PAUSA» de una ubicación de la VPN (orden de Alex 30-nov). Por el servidor (Mary 5.39, acción amz_pausa_vpn → el servicio robots-1.53 la aplica); sin esa acción no hay botones.
     //    Solo en la tienda de Alex. Confirmación dentro de la página (confirmarModal). No cambia la regla de 5 CAPTCHA / 4 días.
     let pauMary = null, pauSondeando = false, pauOcupado = false;
