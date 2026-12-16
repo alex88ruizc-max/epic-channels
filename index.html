@@ -17041,7 +17041,7 @@
         if (!admin && (resultado === 'arreglada' || resultado === 'reemplazo')) msg += ' El cliente la ve en su ticket; la compra la actualiza el administrador.';
         // Regla: si el proveedor no lo arregló ni lo reemplazó y lo resuelves TÚ (arreglada o reemplazo), se le descuenta.
         // Si lo resuelve el propio proveedor (o un moderador), no se descuenta: tú lo apruebas o lo rechazas.
-        if (admin && t.proveedorUid && !t.cuentaDeAlex && !enNombre && (resultado === 'arreglada' || resultado === 'reemplazo')) { registrarDescuentoReemplazo(t); msg += ' Se le descontó al proveedor el costo de la cuenta.'; }
+        if (admin && t.proveedorUid && !t.cuentaDeAlex && !enNombre && (resultado === 'arreglada' || resultado === 'reemplazo')) { const r665 = await registrarDescuentoReemplazo(t); msg += (r665 && r665.nodesc) ? ' ' + r665.nodesc : ' Se le descontó al proveedor el costo de la cuenta.'; }   /* ⏳ u185 */
         else if (admin && t.cuentaDeAlex && (resultado === 'arreglada' || resultado === 'reemplazo')) msg += ' 🤖 Cuenta del robot: la asumes tú (no se le cobra al proveedor).';   /* 🤖 u140 */
         mostrarToast(msg);
         if (t.clienteUid) avisarClienteTicket(t.clienteUid, 'Tu ticket fue resuelto', `Revisa la respuesta sobre ${t.cuenta} en "Mis reportes", dentro de Mis Cuentas.`);
@@ -20584,7 +20584,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u184';
+    const VERSION_PAGINA = '2026-11-12u185b';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -22263,9 +22263,31 @@
       try { unsubDescAdm = db.collection('descuentos_proveedor').onSnapshot(snap => { descuentosProv = []; snap.forEach(d => descuentosProv.push(Object.assign({ id: d.id }, d.data() || {}))); try { renderizarAdminProveedores(); } catch (e) { /* nada */ } }, e => console.warn(e)); } catch (e) { console.warn(e); }
     }
     function descuentosPendientesDe(uid, lista) { return (lista || descuentosProv).filter(d => d.proveedorUid === uid && !d.aplicado && !d.anulado); }
+    // ⏳ u185 · 665 (16-dic · Alex): una Free de proveedor solo se descuenta si se cayó ANTES de N min desde su subida (mismo criterio que la Mary 5.85, amz665TicketNoDesc_).
+    //   Devuelve '' (se puede descontar) o la línea que se le muestra a Alex. Prime y demás: ''. Si no se puede probar la subida: no se descuenta.
+    async function desc665Bloqueo(t) {
+      try {
+        // u185b: 1.º ¿es Free? (como Mary: el primer nombre no vacío manda). Prime y demás: '' = descuento normal, sin leer nada.
+        const nom0 = [t && t.productoNombre, t && t.autoProducto].map(x => String(x || '').trim()).filter(Boolean)[0] || '';
+        const e = String((t && t.cuenta) || '').trim().toLowerCase(); if (!e) return '';
+        let lotes = []; try { lotes = (typeof lotesProveedores !== 'undefined' && lotesProveedores) ? lotesProveedores : []; } catch (x) { lotes = []; }
+        const lote = lotes.filter(x => x && x.proveedorUid === t.proveedorUid && x.estado !== 'rechazado' && String(x.cuentas || x.texto || '').toLowerCase().indexOf(e) !== -1)
+          .map(x => ({ x, ms: Date.parse(String(x.aprobadoEl || x.creadoEl || '')) || 0 })).filter(o => o.ms > 0).sort((p, q) => p.ms - q.ms)[0] || null;   // el más antiguo = la subida original
+        const nom = nom0 || String((lote && lote.x.productoNombre) || '').trim();
+        if (!/free/i.test(nom)) return '';   // Prime y demás: como hoy
+        // secretos/mary: lo lee la página (devoluciones). Si falla: 100 min y v665 activo.
+        let cfg = {}; try { const m = await db.collection('secretos').doc('mary').get(); cfg = (m.exists && m.data()) || {}; } catch (x) { cfg = {}; }
+        if (cfg.v665 === false) return '';
+        let n = parseFloat(cfg.min665); if (!(n > 0 && n <= 1440)) n = 100;
+        if (!lote) return 'No se descontó: no se pudo probar la subida de la cuenta (sin lote del proveedor).';
+        const tc = Date.parse(String((t && (t.creadoEl || t.fecha)) || '')) || Date.now();
+        return (tc - lote.ms) >= n * 60000 ? ('No se descontó: pasó de ' + n + ' min desde la subida.') : '';
+      } catch (e) { console.warn('desc665:', e); return 'No se descontó: no se pudo probar la subida de la cuenta.'; }
+    }
     async function registrarDescuentoReemplazo(t) {
       if (!esAdminSesionActual() || !t || !t.proveedorUid || t.cuentaDeAlex) return;   /* 🤖 u140: cuenta del robot → la asumes tú */
       try {
+        const b665 = await desc665Bloqueo(t); if (b665) return { nodesc: b665 };   /* ⏳ u185 */
         const ya = await db.collection('descuentos_proveedor').doc('tk_' + t.id).get();
         if (ya.exists) return;   // ese ticket ya tiene su descuento: no se cobra dos veces
         let costo = Number(t.costo) || Number(t.costoUnitario) || 0;
@@ -27685,8 +27707,8 @@
       if (motivo === null) return;
       try {
         await db.collection('tickets_cuentas').doc(id).update({ estado: 'abierto', revisado: 'rechazado', motivoRechazo: motivo, revisadoPor: currentUser.email, revisadoEl: new Date().toISOString(), resolucion: '', resueltoPor: '', resueltoEl: '' });
-        if (t.proveedorUid && !t.cuentaDeAlex) { await registrarDescuentoReemplazo(t); try { await notificarUsuarioPanel(t.proveedorUid, 'anuncio', '✗ Rechazamos una resolución', `${t.cuenta || 'Una cuenta'}: ${motivo} Se descuenta su costo de lo que te debemos.`); } catch (x) { /* nada */ } }
-        mostrarToast((t.proveedorUid && !t.cuentaDeAlex) ? 'Rechazada: ticket reabierto y descuento registrado' : 'Rechazada: ticket reabierto');   /* 🤖 u140 */
+        let r665 = null; if (t.proveedorUid && !t.cuentaDeAlex) { r665 = await registrarDescuentoReemplazo(t); try { await notificarUsuarioPanel(t.proveedorUid, 'anuncio', '✗ Rechazamos una resolución', `${t.cuenta || 'Una cuenta'}: ${motivo} ${(r665 && r665.nodesc) ? '' : 'Se descuenta su costo de lo que te debemos.'}`); } catch (x) { /* nada */ } }
+        mostrarToast((t.proveedorUid && !t.cuentaDeAlex) ? ((r665 && r665.nodesc) ? 'Rechazada: ticket reabierto. ' + r665.nodesc : 'Rechazada: ticket reabierto y descuento registrado') : 'Rechazada: ticket reabierto');   /* 🤖 u140 */
       } catch (e) { alert('No se pudo: ' + e.message); }
     }
 
