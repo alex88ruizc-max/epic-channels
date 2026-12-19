@@ -4956,6 +4956,7 @@
               <option value="individual">Individual (1 cliente)</option>
               <option value="compartida">Compartida (varios perfiles)</option>
             </select>
+            <p id="nfMotivoTipoU188" class="hidden text-[10px] text-amber-300 mt-1 leading-snug"></p>
           </div>
           <div id="nfBloqueCantidad" class="hidden">
             <label class="block text-xs text-gray-400 mb-1">Cantidad de perfiles</label>
@@ -4967,6 +4968,7 @@
         <p id="nfAvisoCompartida" class="hidden text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-xl p-2.5 leading-snug">
           <i class="fa-solid fa-user-group mr-1"></i> Se crea una casilla por perfil. Luego tocas <b>Asignar</b> en cada una para ponerle cliente, plan, precio y fecha de pago.
         </p>
+        <p id="nfAvisoConvU188" class="hidden text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 leading-snug"></p>
         <div id="nfBloquePerfil" class="hidden grid grid-cols-2 gap-2">
           <div>
             <label class="block text-xs text-gray-400 mb-1">Perfil (nombre en Netflix)</label>
@@ -20584,7 +20586,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u186';
+    const VERSION_PAGINA = '2026-11-12u186t';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -34893,7 +34895,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     }
 
     function abrirModalNetflixCuentaBase(id, modoAsignar) {
-      netflixEditandoId = id || null;
+      netflixEditandoId = id || null; nfModoAsignarU188 = !!modoAsignar;   // 🔁 u188
       const a = id ? netflixCuentasAdmin.find(x => x.id === id) : null;
       const set = (campo, valor) => { const el = document.getElementById(campo); if (el) el.value = valor; };
       set('nfCorreo', a ? (a.correo || '') : '');
@@ -34958,6 +34960,103 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       return (((document.getElementById('nfPlataformaOtra') || {}).value || '').trim().slice(0, 30)) || 'Otra';
     }
 
+    // ==================== 🔁 u188 · CAMBIAR EL TIPO DE CUENTA AL EDITAR (18-dic) ====================
+    var nfModoAsignarU188 = false;
+    // campos del registro que NO son de perfil ni de cliente: se copian tal cual al convertir (el set es sin merge)
+    const NF_CAMPOS_REG_U188 = ['noRenovar', 'noRenovarEl', 'noRenovarCuenta', 'noVentaAuto', 'proveedorUid', 'proveedorNombre', 'productoId', 'productoNombre', 'creadoEl'];
+    const NF_CAMPOS_CUENTA_U188 = ['proveedorUid', 'proveedorNombre', 'noRenovarCuenta'];   // de la cuenta entera: también a los perfiles nuevos
+    function nfCopiarCamposU188(doc, lista) { const o = {}; (lista || []).forEach(k => { if (doc && doc[k] !== undefined) o[k] = doc[k]; }); return o; }
+    // ¿se puede cambiar el tipo de la cuenta que se edita? → { puede, motivo, actual, grupo }
+    function nfTipoConvU188() {
+      const a = netflixEditandoId ? netflixCuentasAdmin.find(x => x.id === netflixEditandoId) : null;
+      if (!a || nfModoAsignarU188) return { puede: false, motivo: '' };
+      const actual = a.tipo === 'compartida' ? 'compartida' : 'individual';
+      const grupo = actual === 'compartida' ? netflixCuentasAdmin.filter(x => x.tipo === 'compartida' && claveCuentaNf(x) === claveCuentaNf(a)) : [a];
+      if (!grupo.some(x => x.id === a.id)) grupo.push(a);
+      const conCliente = (x) => x.estado === 'asignado' || !!String(x.clienteUid || '');
+      const enTienda = (x) => x.enTienda === true || !!String(x.productoTiendaId || '');
+      if (actual === 'individual') {
+        if (conCliente(a)) return { puede: false, motivo: 'Tiene cliente asignado: quítalo primero.' };
+        if (enTienda(a)) return { puede: false, motivo: 'Está a la venta en la tienda: sácala primero.' };
+        if (netflixCuentasAdmin.some(x => x.id !== a.id && claveCuentaNf(x) === claveCuentaNf(a))) return { puede: false, motivo: 'Hay otro registro con este correo: revísalo primero.' };
+      } else {
+        if (grupo.some(conCliente)) return { puede: false, motivo: 'Hay perfiles vendidos o con cliente: libéralos primero.' };
+        if (grupo.some(enTienda)) return { puede: false, motivo: 'Hay perfiles a la venta en la tienda: sácalos primero.' };
+      }
+      return { puede: true, motivo: '', actual: actual, grupo: grupo };
+    }
+    function nfTipoPintarU188(sel, tipo, editando, mostrar) {
+      const mot = document.getElementById('nfMotivoTipoU188'), av = document.getElementById('nfAvisoConvU188');
+      const c = editando ? nfTipoConvU188() : { puede: false, motivo: '' };
+      if (sel) sel.disabled = editando && !c.puede;
+      if (mot) { mot.textContent = c.motivo ? '🔒 ' + c.motivo : ''; mot.classList.toggle('hidden', !(editando && !c.puede && c.motivo)); }
+      const cambia = editando && c.puede && tipo !== c.actual;
+      if (av) { av.classList.toggle('hidden', !cambia);
+        av.innerHTML = !cambia ? '' : (tipo === 'compartida'
+          ? '<i class="fa-solid fa-arrows-rotate mr-1"></i> Al guardar, esta cuenta individual se convierte en <b>compartida</b> con los perfiles que elijas (Perfil 1, Perfil 2…), todos <b>sin asignar</b>. Luego tocas <b>Asignar</b> en cada uno.'
+          : '<i class="fa-solid fa-arrows-rotate mr-1"></i> Al guardar, los <b>' + c.grupo.length + ' perfiles</b> de esta cuenta (todos libres) se juntan en <b>una sola cuenta individual</b> sin asignar.'); }
+      if (cambia) { mostrar('nfBloqueCantidad', tipo === 'compartida'); mostrar('nfAvisoCompartida', false); mostrar('nfBloquePerfil', false); mostrar('nfBloqueCliente', false); }
+    }
+    // Guardar con el tipo cambiado: un solo lote, sin duplicar la cuenta
+    async function nfConvertirTipoU188(previa, destino, correo) {
+      const c = nfTipoConvU188();   // se vuelve a mirar con los datos en vivo
+      if (!c.puede || c.actual === destino) { alert('No se puede cambiar el tipo' + (c.motivo ? ': ' + c.motivo : '.')); return false; }
+      const val = (id) => ((document.getElementById(id) || {}).value || '').trim();
+      const plataforma = nfLeerPlataforma();
+      const kN = String(plataforma).toLowerCase() + '|' + String(correo).trim().toLowerCase();
+      const ids = new Set(c.grupo.map(x => x.id));
+      if (netflixCuentasAdmin.some(x => !ids.has(x.id) && claveCuentaNf(x) === kN)) { alert('Esa cuenta ya está en la lista.'); return false; }
+      const precio = Math.max(0, Math.round(Number(val('nfPrecio')) || 0));
+      const notas = val('nfNotas');
+      const limpieza = c.grupo.some(x => x.limpiezaPendiente === true);
+      const n = Math.max(2, Math.min(10, parseInt(val('nfCantidad'), 10) || 5));
+      const msg = destino === 'compartida'
+        ? `¿Convertir ${correo} en cuenta COMPARTIDA con ${n} perfiles?\n\nLa cuenta individual se reemplaza por ${n} perfiles libres (Perfil 1 … Perfil ${n}). No queda duplicada. Después tocas «Asignar» en cada perfil.`
+        : `¿Convertir ${correo} en cuenta INDIVIDUAL?\n\nLos ${c.grupo.length} perfiles (todos libres) se juntan en una sola cuenta sin asignar; los demás perfiles se borran de la lista.`;
+      if (!await confirmarModal(msg, { textoAceptar: 'Sí, convertir', tipo: 'pregunta' })) return false;
+      await nfGuardarClaveCta(correo, plataforma);
+      const btn = document.getElementById('btnGuardarNetflixCuenta');
+      if (btn) { btn.disabled = true; btn.innerHTML = SPINNER_NF + ' Convirtiendo...'; }
+      try {
+        const ahora = new Date().toISOString(), lote = db.batch(), col = db.collection('alquileres');
+        const traza = { tipoAnterior: c.actual, tipoCambiadoEl: ahora };
+        const propios = nfCopiarCamposU188(previa, NF_CAMPOS_REG_U188);   // del registro que se conserva
+        const deCuenta = nfCopiarCamposU188(previa, NF_CAMPOS_CUENTA_U188);
+        if (c.grupo.some(x => x.noRenovarCuenta === true)) deCuenta.noRenovarCuenta = propios.noRenovarCuenta = true;
+        c.grupo.forEach(x => NF_CAMPOS_CUENTA_U188.forEach(k => { if (deCuenta[k] === undefined && x[k] !== undefined) { deCuenta[k] = x[k]; if (propios[k] === undefined) propios[k] = x[k]; } }));
+        if (destino === 'compartida') {
+          for (let i = 1; i <= n; i++) {
+            const ref = i === 1 ? col.doc(previa.id) : col.doc();   // Perfil 1 = el mismo registro de la individual (nunca dos)
+            lote.set(ref, Object.assign({
+              correo: correo, plataforma: plataforma || 'Netflix', tipo: 'compartida', perfil: 'Perfil ' + i, posNf: i, pin: '', pinPendiente: false,
+              estado: 'sin_asignar', clienteNombre: '', clienteWhatsapp: '', clienteUid: '', clienteEmail: '',
+              plan: 1, precio: precio, fechaInicio: '', proximoPago: '', limpiezaPendiente: limpieza,
+              notas: notas, creadoEl: ahora, actualizadoEl: ahora
+            }, i === 1 ? propios : deCuenta, traza));
+          }
+        } else {
+          const duracionNf = nfDuracionActual() || duracionProductoNetflix();
+          const datos = Object.assign({
+            correo: correo, plan: mesesEquivalentes(duracionNf), duracion: duracionNf, precio: precio, notas: notas, tipo: 'individual', plataforma: plataforma,
+            estado: 'sin_asignar', clienteNombre: '', clienteWhatsapp: '', clienteUid: '', clienteEmail: '', fechaInicio: '', proximoPago: '',
+            limpiezaPendiente: limpieza, creadoEl: ahora, actualizadoEl: ahora
+          }, propios, traza);
+          try { const prA = productoDeAlquiler({ plataforma: plataforma, productoId: previa.productoId }); datos.productoId = prA.id; datos.productoNombre = prA.nombre; } catch (e) { /* nada */ }
+          lote.set(col.doc(previa.id), datos);
+          c.grupo.forEach(x => { if (x.id !== previa.id) lote.delete(col.doc(x.id)); });
+        }
+        await lote.commit();
+        nfCerrar('modalNetflixCuenta');
+        mostrarToast(destino === 'compartida' ? `🔁 Ahora es compartida con ${n} perfiles. Toca «Asignar» en cada uno.` : '🔁 Ahora es una cuenta individual sin asignar.');
+        return true;
+      } catch (err) {
+        alert('No se pudo cambiar el tipo: ' + err.message);
+        return false;
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = 'Guardar'; }
+      }
+    }
+
     // Muestra u oculta los campos según sea cuenta individual o compartida
     function nfCambioTipo() {
       const sel = document.getElementById('nfTipo');
@@ -34969,6 +35068,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       mostrar('nfBloquePerfil', tipo === 'compartida' && editando);
       mostrar('nfBloqueCliente', !(tipo === 'compartida' && !editando));
       if (sel) sel.disabled = editando;
+      try { nfTipoPintarU188(sel, tipo, editando, mostrar); } catch (eU188) { /* 🔁 u188 */ }
     }
 
     // PIN de 4 números al azar, sin repetidos obvios (0000, 1234) ni igual al anterior
@@ -35113,6 +35213,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       if (!correo) { alert('Falta el correo de la cuenta. Escríbelo o toca "Pegar".'); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { alert('El correo no es válido: ' + correo); return; }
       const previa = netflixEditandoId ? netflixCuentasAdmin.find(x => x.id === netflixEditandoId) : null;
+      if (previa) { const selU188 = document.getElementById('nfTipo'); const tU188 = selU188 && selU188.value === 'compartida' ? 'compartida' : 'individual';   // 🔁 u188: el tipo cambió al editar
+        if (selU188 && !selU188.disabled && tU188 !== (previa.tipo === 'compartida' ? 'compartida' : 'individual')) { await nfConvertirTipoU188(previa, tU188, correo); return; } }
       const tipoFinal = previa
         ? (previa.tipo === 'compartida' ? 'compartida' : 'individual')
         : ((document.getElementById('nfTipo') || {}).value === 'compartida' ? 'compartida' : 'individual');
