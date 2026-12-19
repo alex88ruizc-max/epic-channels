@@ -11514,11 +11514,13 @@
       if (compraEnCurso) return;
 
       if (obtenerBackendUrl()) {
+        if (esperaCompraU187(docId)) return;   // 🛒 u187
         // Si ya se sabe que no alcanza (saldo + crédito disponible), se avisa al instante sin esperar al servidor
         try {
           const totalEsperado = precioPorCantidad(prodInfo, cantidad) * cantidad;
           const disponible = (Number(userSaldo) || 0) + creditoLibre();
           if (totalEsperado > 0 && disponible < totalEsperado && !modoPruebaCliente) {
+            if (await mostrarCompraYaHechaU187(docId, prodInfo)) return;   /* 🛒 u187 */
             abrirModalSaldoInsuficiente(`Saldo insuficiente. Tienes ${formatoCOP(userSaldo || 0)} y el total es ${formatoCOP(totalEsperado)}.`);
             return;
           }
@@ -11652,8 +11654,8 @@
     }
 
     // La compra ya se hizo en el servidor; se espera un poco por si el registro tarda en verse
-    async function esperarCompraReciente(docId, desdeMs) {
-      for (let i = 0; i < 4; i++) {
+    async function esperarCompraReciente(docId, desdeMs, vueltas) {
+      for (let i = 0; i < (vueltas || 4); i++) {   // 🛒 u187: tras un corte del VPS se espera más
         const c = await buscarCompraReciente(docId, desdeMs);
         if (c) return c;
         await new Promise(r => setTimeout(r, 1500));
@@ -11661,6 +11663,81 @@
       return null;
     }
 
+    // ==================== 🛒 u187 · UNA SOLA COMPRA POR PEDIDO (Mary 686, 18-dic, caso Josue) ====================
+    var compraSrvU187 = null;   // { pedidoId, docId, cantidad, nombre, t }: la compra guardada de un cobro; la hace el SERVIDOR: aquí se espera y se muestra
+    var pedCompraU187 = {};     // id del cobro → datos en vivo (solo los que traen compra guardada)
+    var llaveToqueU187 = null;  // { docId, cantidad, id, t }: llave del último toque (si falló la red, el reintento usa la MISMA)
+    var vistosU187 = {};        // cobros cuya compra ya se mostró
+    var tToqueU187 = 0;         // hora del toque que va con la llave (el VPS y Google buscan el cobro en la MISMA ventana)
+    const ACCIONES_PLATA_U187 = new Set(['comprar', 'renovar', 'renovar_compra', 'preorden_crear', 'recarga_crear', 'recarga_comprobante', 'recarga_wompi_crear', 'cred_cobrar', 'credito_deuda']);
+    // cobro de ESTE producto con compra guardada, acreditado hace ≤ 3 min (o el que la página está esperando)
+    function cobroCompraU187(docId) {
+      const ahora = Date.now(); let mejor = null;
+      Object.keys(pedCompraU187).forEach(id => { const p = pedCompraU187[id], c = p && p.compraPendiente; if (!c || c.productoId !== docId || p.estado !== 'acreditado') return;
+        const tA = Date.parse(p.acreditadoEl || '') || 0; if (tA && ahora - tA < 180000 && (!mejor || tA > mejor.t)) mejor = { id: id, t: tA, p: p }; });
+      if (mejor) return mejor;
+      const w = compraSrvU187; if (w && w.docId === docId && w.pedidoId && ahora - w.t < 180000) return { id: w.pedidoId, t: w.t, p: pedCompraU187[w.pedidoId] || null };
+      return null; }
+    function llaveCompraU187(docId, cantidad, conCombo) {
+      const ped = cobroCompraU187(docId);
+      if (ped) { const p = ped.p || null, cp = (p && p.compraPendiente) || null;
+        const coincide = cp ? (Number(cp.cantidad) === Number(cantidad) && (cp.combo === true) === (conCombo === true)) : !!(compraSrvU187 && compraSrvU187.pedidoId === ped.id && Number(compraSrvU187.cantidad) === Number(cantidad) && conCombo !== true);
+        if (coincide) { tToqueU187 = Date.now(); return 'r' + ped.id; } }   // misma cantidad y combo = la compra del cobro · distinta: compra NUEVA con su propia llave (nunca la del cobro)
+      const k = llaveToqueU187; if (k && k.docId === docId && k.cantidad === cantidad && k.combo === (conCombo === true) && Date.now() - k.t < 120000) { tToqueU187 = k.t; return k.id; }
+      const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); llaveToqueU187 = { docId: docId, cantidad: cantidad, combo: conCombo === true, id: id, t: Date.now() }; tToqueU187 = llaveToqueU187.t; return id; }
+    function botonCompraU187(docId, on) { try { const b = document.querySelector(`[onclick="comprarProducto('${docId}')"]`); if (!b) return;
+        if (on) { if (!b.dataset.u187) b.dataset.u187 = b.innerHTML; b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Completando tu compra…'; }
+        else if (b.dataset.u187) { b.disabled = false; b.innerHTML = b.dataset.u187; delete b.dataset.u187; } } catch (e) { /* nada */ } }
+    // ¿la compra de este producto la está haciendo el servidor? → no se compra otra vez (se avisa)
+    function esperaCompraU187(docId) { const w = compraSrvU187; if (!w || w.docId !== docId) return false;
+      if (Date.now() - w.t > 120000) return false;
+      mostrarToast('⏳ Tu compra de ' + w.cantidad + ' ' + w.nombre + ' se está completando con tu pago. En unos segundos ves tus cuentas.'); return true; }
+    function prodDeU187(docId) { return (catalogoUnificado || []).find(p => p.docId === docId) || {}; }
+    // abre la ventana de cuentas con la compra compras/<compraId> (o la busca en el historial)
+    async function abrirCompraHechaU187(compraId, docId, desdeMs) {
+      const prod = prodDeU187(docId); let c = null;
+      try { if (compraId) { const d = await db.collection('compras').doc(String(compraId)).get(); if (d && d.exists) { c = d.data(); if (c.usuarioId && currentUser && c.usuarioId !== currentUser.uid) c = null; } } } catch (e) { c = null; }
+      if (!c) { try { c = await esperarCompraReciente(docId, desdeMs || (Date.now() - 120000)); } catch (e) { c = null; } }
+      if (!c) return false;
+      try { verificarSubidaNivel(mostrarEntregaDeCompra(c, prod)); } catch (e) { return false; }
+      try { marcarCompraNueva(); } catch (e) { /* nada */ }
+      return true; }
+    function terminarEsperaU187(pedidoId) { const w = compraSrvU187; if (w && (!pedidoId || w.pedidoId === pedidoId)) { compraSrvU187 = null; if (w.reloj) clearTimeout(w.reloj); botonCompraU187(w.docId, false); } }
+    // la compra guardada del cobro: esperar su resultado y mostrarla
+    function esperarCompraSrvU187(o) {
+      if (!o || !o.docId) return; if (o.pedidoId && vistosU187[o.pedidoId]) return;
+      const w0 = compraSrvU187; if (w0 && w0.pedidoId && o.pedidoId && w0.pedidoId === o.pedidoId) return;   // ya se espera
+      terminarEsperaU187();
+      const w = compraSrvU187 = { pedidoId: o.pedidoId || '', docId: o.docId, cantidad: o.cantidad, nombre: o.nombre || prodDeU187(o.docId).nombre || 'tu compra', t: Date.now() };
+      botonCompraU187(w.docId, true);
+      mostrarToast('✅ Llegó tu pago. Completando tu compra de ' + w.cantidad + ' ' + w.nombre + '…');
+      w.reloj = setTimeout(async () => { if (compraSrvU187 !== w) return; terminarEsperaU187(w.pedidoId);
+        if (w.pedidoId) vistosU187[w.pedidoId] = true;
+        if (!(await abrirCompraHechaU187('', w.docId, w.t - 30000))) { mostrarToast('Tu compra se está terminando de guardar. Mírala en Mis compras.'); try { irAMisCompras(); } catch (e) { /* nada */ } } }, 90000);
+      const p = w.pedidoId && pedCompraU187[w.pedidoId]; if (p && p.compraHecha) resolverCompraSrvU187(p); }
+    async function resolverCompraSrvU187(p) {
+      const w = compraSrvU187; if (!w || w.pedidoId !== p.id || !p.compraHecha) return; if (vistosU187[p.id]) return; vistosU187[p.id] = true;
+      terminarEsperaU187(p.id); compraTrasRecarga = null;
+      const h = p.compraHecha;
+      if (h.ok) { if (!(await abrirCompraHechaU187(h.compraId, w.docId, w.t - 30000))) { mostrarToast('✅ Tu compra quedó lista. Mírala en Mis compras.'); try { irAMisCompras(); } catch (e) { /* nada */ } } return; }
+      mostrarToast('💰 Tu pago llegó y quedó en tu saldo, pero la compra no se pudo completar' + (h.error ? ': ' + String(h.error).slice(0, 120) : '') + '.'); }
+    // lectura en vivo de pedidos_recarga: guarda los cobros con compra guardada y reacciona cuando se acreditan / se completa la compra
+    function pedidoCompraVivoU187(p, antes) {
+      if (!p || !p.id || !p.compraPendiente || !p.compraPendiente.productoId) return;
+      pedCompraU187[p.id] = p;
+      if (modoPruebaCliente) return;
+      const tA = Date.parse(p.acreditadoEl || '') || 0, reciente = tA && Date.now() - tA < 180000;
+      if (p.estado === 'acreditado' && reciente && !vistosU187[p.id] && (antes === 'pendiente' || (compraSrvU187 && compraSrvU187.pedidoId === p.id))) {
+        if (!compraSrvU187 || compraSrvU187.pedidoId !== p.id) esperarCompraSrvU187({ pedidoId: p.id, docId: p.compraPendiente.productoId, cantidad: p.compraPendiente.cantidad, nombre: prodDeU187(p.compraPendiente.productoId).nombre });
+        if (p.compraHecha) resolverCompraSrvU187(p); } }
+    // «saldo insuficiente» / «usar crédito»: ¿la compra de este producto ya la hizo el cobro con compra guardada? → mostrarla
+    async function mostrarCompraYaHechaU187(docId, prodInfo) {
+      const ped = cobroCompraU187(docId); if (!ped) return false;
+      const p = ped.p || pedCompraU187[ped.id] || {}, h = p.compraHecha || {};
+      if (compraSrvU187 && compraSrvU187.pedidoId === ped.id && !h.compraId) { esperaCompraU187(docId); return true; }   // el servidor la está haciendo
+      const ok = await abrirCompraHechaU187(h.ok ? h.compraId : '', docId, Math.max((ped.t || Date.now()) - 5000, Date.now() - 120000));
+      if (ok) { if (ped.id) vistosU187[ped.id] = true; terminarEsperaU187(ped.id); mostrarToast('✅ Esta compra ya quedó hecha con tu recarga: no se cobró de nuevo.'); }
+      return ok; }
     function mostrarEntregaDeCompra(c, prodInfo) {
       const cuentas = String(c.credenciales || '').split('\n').map(l => l.trim()).filter(Boolean);
       if (c.claveAcceso) claveMasterRuntime = String(c.claveAcceso).split(' / ')[0];
@@ -11671,6 +11748,7 @@
     }
 
     async function comprarProductoServidor(docId, prodInfo, cantidad) {
+      if (esperaCompraU187(docId)) return;   // 🛒 u187
       compraEnCurso = true;
       const inicioCompra = Date.now() - 8000;
       const btnCompra = document.querySelector(`[onclick="comprarProducto('${docId}')"]`);
@@ -11680,7 +11758,7 @@
         const conCombo = comboPedidoPara(docId, cantidad);
         if (conCombo && (await servidorTiene('combos')) === false) throw new Error('El combo necesita que el servidor esté actualizado. Desmarca el combo o intenta más tarde.');
         const eM183 = encargoTrasCompra, mixta183 = (eM183 && eM183.mixta && eM183.docId === docId && Date.now() - eM183.t < 120000 && !conCombo) ? (Number(eM183.cantidad) || 0) : 0;   /* 🧺 u183 */
-        const pedidoCompra = Object.assign({ productoId: docId, cantidad: cantidad }, conCombo ? { combo: true } : {}, mixta183 > 0 ? { encargarResto: mixta183 } : {});
+        const pedidoCompra = Object.assign({ productoId: docId, cantidad: cantidad, idCompra: llaveCompraU187(docId, cantidad, conCombo === true), t686: tToqueU187 }, conCombo ? { combo: true } : {}, mixta183 > 0 ? { encargarResto: mixta183 } : {});   /* 🛒 u187 */
         // Si ya se sabe que el saldo no alcanza pero el crédito sí, se pregunta antes: así hay un solo viaje al servidor
         let usarCreditoYa = false;
         try {
@@ -11693,6 +11771,8 @@
           }
         } catch (e) { /* si algo falla, decide el servidor */ }
         let r = await llamarBackend('comprar', usarCreditoYa ? Object.assign({}, pedidoCompra, { usarCredito: true }) : pedidoCompra);
+        try { if (r && r.srv686 === true) window.__srv686U187 = true; } catch (e686) { /* 🛒 u187 */ }
+        if (r && !r.ok && (r.codigo === 'USAR_CREDITO' || r.codigo === 'SALDO_INSUFICIENTE') && await mostrarCompraYaHechaU187(docId, prodInfo)) return;   /* 🛒 u187 */
         if (r && !r.ok && r.codigo === 'USAR_CREDITO') {
           const faltante = Number(r.faltante) || 0;
           const okCredito = await confirmarModal(`Te faltan ${formatoCOP(faltante)} COP para esta compra.\n\n¿Completarla con tu crédito? Tienes ${formatoCOP(Number(r.cupoDisponible) || 0)} disponibles. Solo debes lo que usas: quedarás debiendo ${formatoCOP(userDeuda + faltante)} COP y tu próxima recarga paga primero esa deuda.`, { tipo: 'pregunta', textoAceptar: 'Sí, usar mi crédito' });
@@ -11735,6 +11815,7 @@
         if (comboR) textoEntregaFinal = textoConCombo(textoEntregaFinal, comboR.cuentas, comboInfo);
         mostrarEntregaCompleta(textoEntregaFinal, cuentasEntregadas, prodInfo, { total: totalPagar, saldo: nuevoSaldoUsuario, combo: comboR ? { cuentas: comboR.cuentas, info: comboInfo } : null });
         try { marcarCompraNueva(); } catch (e) { /* nada */ }
+        llaveToqueU187 = null;   /* 🛒 u187 */ if (r.repetida) mostrarToast('✅ Esta compra ya estaba hecha: no se cobró de nuevo.');
         if (comboR) { comboElegido[docId] = false; }
         if (userTipoCuenta === 'revendedor') setTimeout(cargarProgresoDealer, 800);
         if (r.bono && Array.isArray(r.bono.cuentas) && r.bono.cuentas.length) {
@@ -11753,9 +11834,11 @@
       } catch (err) {
         // Si la conexión falló DESPUÉS de enviar el pedido, la compra pudo haberse hecho: se revisa antes de avisar un error
         if (err && err.codigoRed) {
-          const guardada = await esperarCompraReciente(docId, inicioCompra);
-          if (guardada) { verificarSubidaNivel(mostrarEntregaDeCompra(guardada, prodInfo)); return; }
+          const guardada = await esperarCompraReciente(docId, inicioCompra, err.vpsLentoU187 ? 20 : 4);   /* 🛒 u187 */
+          if (guardada) { llaveToqueU187 = null; verificarSubidaNivel(mostrarEntregaDeCompra(guardada, prodInfo)); return; }
+          if (err.vpsLentoU187) { alert('No pudimos confirmar tu compra todavía. Mira Mis compras antes de volver a tocar Comprar (si la tocas otra vez no se cobra doble).'); return; }
         }
+        if (!(err && err.codigoRed)) llaveToqueU187 = null;   /* 🛒 u187 */
         alert(err && err.message ? err.message : 'No se pudo completar la compra.');
       } finally {
         compraEnCurso = false;
@@ -13670,6 +13753,7 @@
               const antes = pedidosRecargaVistos[p.id] || recPendRecordado(p);
               if (p.estado === 'pendiente' && (!activo || String(p.creadoEl) > String(activo.creadoEl))) activo = p;
               if (antes === 'pendiente' && p.estado === 'acreditado' && !modoPruebaCliente) recargaAutoAcreditada(p);
+              try { pedidoCompraVivoU187(p, antes); } catch (eU187) { /* 🛒 u187 */ }
               pedidosRecargaVistos[p.id] = p.estado; if (!modoPruebaCliente) recPendAnotar(p);
             });
             if (modoPruebaCliente && respaldoRealSim) { respaldoRealSim.pedido = activo; return; }
@@ -13894,10 +13978,12 @@
         // 🛒 u52 · la compra que el cliente ya tocó viaja con el cobro: al llegar el pago la hace el SERVIDOR (aunque cierre la página)
         const compraCobro = paraCompra && compraTrasRecarga ? Object.assign({ productoId: compraTrasRecarga.docId, cantidad: compraTrasRecarga.cantidad }, compraTrasRecarga.combo ? { combo: true } : {}) : null;
         const r = await llamarBackend('recarga_crear', Object.assign({ monto: monto, paraCompra: paraCompra }, compraCobro ? { compra: compraCobro } : {}));
-        if (r && r.ok && r.compraGuardada && compraTrasRecarga) compraTrasRecarga.enServidor = true;
+        if (r && r.ok && r.compraGuardada && compraTrasRecarga) { compraTrasRecarga.enServidor = true; compraTrasRecarga.pedidoId = (r.pedido && r.pedido.id) || ''; }   /* 🛒 u187 */
         if (!r.ok) { alert(r.error || 'No se pudo crear el pedido.'); return; }
         if (r.yaPagado) {   // 💸 pagó antes de pedir: el servidor ya encontró su pago y lo acreditó
           pedidoRecargaActivo = null; renderizarRecargaAuto();
+          if (r.compraHecha && r.compraHecha.ok) { const cT = compraTrasRecarga; compraTrasRecarga = null; mostrarToast('✅ Tu pago ya había llegado y tu compra de ' + r.compraHecha.cantidad + ' ' + r.compraHecha.producto + ' quedó lista');   /* 🛒 u187: se abre la ventana */
+            abrirCompraHechaU187(r.compraHecha.compraId || '', cT ? cT.docId : '', Date.now() - 60000).then(ok => { if (!ok) { try { irAMisCompras(); } catch (e) { /* nada */ } } }); return; }
           if (r.compraHecha) { compraTrasRecarga = null; mostrarToast(r.compraHecha.ok ? '✅ Tu pago ya había llegado y tu compra de ' + r.compraHecha.cantidad + ' ' + r.compraHecha.producto + ' quedó lista' : '💰 Tu pago llegó; la compra no se pudo completar: ' + (r.compraHecha.error || '')); if (r.compraHecha.ok) setTimeout(() => { try { irAMisCompras(); } catch (e) { /* nada */ } }, 1500); return; }
           mostrarToast('✅ ¡Tu pago ya había llegado! Te acreditamos ' + formatoCOP(Number(r.acreditado) || 0) + (r.saldo != null ? ' · Saldo: ' + formatoCOP(Number(r.saldo) || 0) : ''));
           return;
@@ -13969,7 +14055,7 @@
       setTimeout(async () => {
         try { const g = window.miRegaloRecarga, regalo = g && g.usado === true && g.usadoEl && (Date.now() - Date.parse(g.usadoEl) < 5 * 60000) ? Number(g.extra) || 0 : 0;
           const saldoTxt = document.getElementById('txtSaldoHeader') ? document.getElementById('txtSaldoHeader').textContent.trim() : '';
-          if (compraTrasRecarga) return;   // ya hay una compra esperando: sigue su propio flujo
+          if (compraTrasRecarga || compraSrvU187 || (p && p.compraPendiente)) return;   // ya hay una compra esperando: sigue su propio flujo (🛒 u187: también la del servidor)
           const ir = await confirmarModal(`✅ ¡Recarga acreditada!\n\n+${formatoCOP(acred - abono)}${regalo > 0 ? `\n🎁 +${formatoCOP(regalo)} de regalo` : ''}${saldoTxt ? '\nTu saldo: ' + saldoTxt : ''}`, { textoAceptar: 'Ir a comprar', textoCancelar: 'Cerrar' });
           if (ir) { try { cambiarVista('tienda'); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { /* nada */ } }
         } catch (e) { /* nada */ }
@@ -20030,23 +20116,25 @@
       else if (estado.error) cuerpo = `<div class="p-3 rounded-xl bg-red-500/10 border border-red-500/40 text-[12px] text-red-200 leading-relaxed"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${escaparHtml(estado.error)}</div>`;
       else if (estado.resultados) {
         const r = estado.resultados[0];
-        if (!r) cuerpo = '<div class="p-3 rounded-xl bg-gray-800/70 border border-gray-700 text-[12px] text-gray-300"><i class="fa-solid fa-hourglass-half text-yellow-400 mr-1"></i>Todavía no hay un código nuevo. Pídelo en ' + escaparHtml((cpInfo && cpInfo.plataforma) || 'Netflix') + ', espera 30 a 60 segundos y vuelve a tocar <b>Ver código</b>.</div>';
+        if (!r && estado.p692) cuerpo = '';   // 📺 u189: el aviso de Mary dice qué pasa
+        else if (!r) cuerpo = '<div class="p-3 rounded-xl bg-gray-800/70 border border-gray-700 text-[12px] text-gray-300"><i class="fa-solid fa-hourglass-half text-yellow-400 mr-1"></i>Todavía no hay un código nuevo. Pídelo en ' + escaparHtml((cpInfo && cpInfo.plataforma) || 'Netflix') + ', espera 30 a 60 segundos y vuelve a tocar <b>Ver código</b>.</div>';
         else {
           window.__cpUltimo = r;
           cuerpo = (r.codigo ? `<div class="p-4 rounded-2xl bg-gray-950 border border-emerald-500/40 text-center"><p class="text-[10px] text-gray-400 uppercase tracking-wider mb-1">Tu código</p><p class="font-mono font-black text-4xl tracking-[0.35em] text-emerald-400 select-all">${escaparHtml(r.codigo)}</p><button type="button" onclick="copiarTexto(window.__cpUltimo.codigo,'Código copiado')" class="mt-3 px-4 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-gray-200 text-xs font-bold"><i class="fa-solid fa-copy mr-1"></i>Copiar</button></div>` : '')
             + (r.enlace ? `<button type="button" onclick="if(/^https:\\/\\//.test(window.__cpUltimo.enlace))window.open(window.__cpUltimo.enlace,'_blank','noopener,noreferrer')" class="mt-2 w-full py-3 rounded-xl nf-btn font-black text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-arrow-up-right-from-square"></i>${escaparHtml(r.enlaceTipo || 'Abrir enlace de Netflix')}</button>${nfIlum161(r.enlace) ? nfIlumTexto161(r, 'text-[12px] text-emerald-200 mt-1.5 text-center leading-snug') : '<p class="text-[10px] text-gray-500 mt-1.5 text-center">Ábrelo desde el mismo dispositivo donde ves Netflix.</p>'}` : '');   /* 📺 u161 */
         }
       }
-      const puedePedir = i && !estado.cargando && !(estado.error && estado.fatal);
+      if (estado.p692) cuerpo = p692Html(estado.p692, 'pedirCodigoPublico(true)') + cuerpo;   // 📺 u189 · 1 pantalla = 1 dispositivo
+      const puedePedir = i && !estado.cargando && !(estado.error && estado.fatal) && !(estado.p692 && estado.p692.tipo === 'pregunta');
       c.innerHTML = cab + `<div class="${cab ? 'mt-4' : ''} space-y-3">${cuerpo}${puedePedir ? `<button type="button" id="cpBtnVer" onclick="pedirCodigoPublico()" class="w-full py-3.5 rounded-2xl nf-btn font-black text-base flex items-center justify-center gap-2"><i class="fa-solid fa-key"></i> Ver código</button>` : ''}</div>`;
     }
 
-    async function cargarCodigoPublico(token, pedir) {
+    async function cargarCodigoPublico(token, pedir, cambio692) {
       if (cpCargando) return;
       cpCargando = true;
       pintarCodigoPublico({ cargando: pedir ? 'Buscando tu código...' : 'Abriendo tu cuenta...' });
       try {
-        const r = await llamarCodigoPublico({ token: token, pedir: !!pedir });
+        const r = await llamarCodigoPublico(cambio692 === true ? { token: token, pedir: !!pedir, cambio692: true } : { token: token, pedir: !!pedir });   // 📺 u189
         if (!r || !r.ok) {
           const fatal = r && ['NO_VALIDO', 'RENOVADO', 'VENCIDA'].indexOf(r.codigo) !== -1;
           if (fatal) cpInfo = null;
@@ -20054,13 +20142,13 @@
           return;
         }
         cpInfo = r.info || cpInfo;
-        pintarCodigoPublico(pedir ? { resultados: Array.isArray(r.resultados) ? r.resultados : [] } : {});
+        pintarCodigoPublico(pedir ? Object.assign({ resultados: Array.isArray(r.resultados) ? r.resultados : [] }, r.p692 && r.p692.texto ? { p692: r.p692 } : {}) : {});   // 📺 u189
       } catch (e) {
         pintarCodigoPublico({ error: e.message || 'No se pudo consultar.' });
       } finally { cpCargando = false; }
     }
 
-    function pedirCodigoPublico() { const t = tokenCodigoDeRuta(); if (t) cargarCodigoPublico(t, true); }
+    function pedirCodigoPublico(cambio692) { const t = tokenCodigoDeRuta(); if (t) cargarCodigoPublico(t, true, cambio692 === true); }
 
     window.addEventListener('hashchange', function () { try { revisarVistaCodigoPublico(); } catch (e) { console.warn(e); } });
     window.addEventListener('DOMContentLoaded', function () { try { revisarVistaCodigoPublico(); } catch (e) { console.warn(e); } });
@@ -20586,7 +20674,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u186t';
+    const VERSION_PAGINA = '2026-11-12u189';
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -22986,7 +23074,7 @@
       // Total real: con precios por cantidad, campaña, venta relámpago, cupón y combo (lo mismo que cobra la compra)
       const total = Math.round((Number(precioUnitarioConCombo(prod, it.cantidad)) || Number(prod.precio) || 0) * it.cantidad);
       compraTrasRecarga = { docId: it.docId, cantidad: it.cantidad, total: total, nombre: prod.nombre, expira: Date.now() + 40 * 60000, combo: (function () { try { return !!comboPedidoPara(it.docId, it.cantidad); } catch (e) { return false; } })() };
-      const falta = Math.max(0, total - (Number(userSaldo) || 0));
+      const deudaU187 = Math.max(0, Number(userDeuda) || 0), falta = Math.max(0, total - (Number(userSaldo) || 0) + deudaU187);   /* 🛒 u187: la recarga paga primero la deuda */
       setTimeout(() => {
         const inp = document.getElementById('recargaAutoMonto');
         const exacto = Math.max(1000, Math.ceil(falta));
@@ -23002,7 +23090,7 @@
           aviso.innerHTML = `<p class="text-[15px] font-black text-amber-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Tu saldo no alcanza para esta compra</p>
             <div class="text-[13px] mt-2.5 space-y-1">
               <div class="flex justify-between gap-2"><span class="text-[#c7d7f5] truncate">Vas a comprar ${it.cantidad} ${escaparHtml(prod.nombre)}</span><b class="text-white shrink-0">${formatoCOP(total)}</b></div>
-              <div class="flex justify-between gap-2"><span class="text-[#c7d7f5]">Tienes de saldo</span><b class="text-white">${formatoCOP(Math.max(0, Number(userSaldo) || 0))}</b></div>
+              <div class="flex justify-between gap-2"><span class="text-[#c7d7f5]">Tienes de saldo</span><b class="text-white">${formatoCOP(Math.max(0, Number(userSaldo) || 0))}</b></div>${deudaU187 > 0 ? `<div class="flex justify-between gap-2"><span class="text-[#c7d7f5]">Debes (tu recarga paga primero la deuda)</span><b class="text-white">${formatoCOP(deudaU187)}</b></div>` : ''}
               <div class="flex justify-between items-baseline gap-2 pt-2 mt-1.5" style="border-top:1px solid #2f5ea8"><span class="font-black text-[15px] text-white">Te faltan</span><b class="text-2xl font-black text-amber-400">${formatoCOP(exacto)}</b></div>
             </div>
             <button type="button" onclick="recargaTocarMonto(this, ${exacto}, false)" class="mt-3.5 w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-[15px] font-black">Recargar los ${formatoCOP(exacto)} que faltan</button>
@@ -23020,8 +23108,7 @@
       const av = document.getElementById('avisoCompraTrasRecarga'); if (av) av.classList.add('hidden');
       try { cerrarModalRecarga(true); } catch (e) { /* nada */ }
       if (c.enServidor) {   // 🛒 u52: la compra la hace el SERVIDOR al acreditar el pago (nunca dos veces): aquí solo se muestra
-        mostrarToast('✅ Llegó tu pago. Tu compra de ' + c.cantidad + ' ' + c.nombre + ' se está completando sola…');
-        setTimeout(() => { try { irAMisCompras(); } catch (e) { /* nada */ } }, 4000); return; }
+        esperarCompraSrvU187({ pedidoId: c.pedidoId || '', docId: c.docId, cantidad: c.cantidad, nombre: c.nombre }); return; }   /* 🛒 u187: espera el resultado y abre la ventana de cuentas */
       // ✅ El cliente ya tocó Comprar y recargó para eso: la compra se completa sola apenas entra el pago
       setTimeout(async () => {
         mostrarToast('✅ Llegó tu pago. Completando tu compra de ' + c.cantidad + ' ' + c.nombre + '…');
@@ -32070,8 +32157,10 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       const url = vUrl || (aCorreo ? obtenerBackendUrl('*correo') : (provSinCorreo ? obtenerBackendUrl('comprar') : obtenerBackendUrl(accion)));
       if (!url) throw new Error('El servidor seguro no está configurado.');
       const esVps = !!vUrl;   // si el VPS no responde o dice «necesita Google», se repite en Google (2 min sin volver a intentar el VPS)
-      if (esVps) { try { const t0v = Date.now(), rv = await llamarBackendVps(url, accion, datos); if (rv && rv.__recaer) throw new Error(rv.error || 'VPS'); try { console.log('⚡ ' + accion + ' por el VPS en ' + (Date.now() - t0v) + ' ms'); } catch (e) { /* nada */ } return rv; }
-        catch (eV) { console.warn('Servidor rápido no respondió, voy por Google:', eV && eV.message); window.__vpsCaido = true; setTimeout(() => { window.__vpsCaido = false; }, 120000); return llamarBackendBase(accion, Object.assign({}, datos || {}, { __google: true })); } }
+      if (esVps) { try { const t0v = Date.now(), rv = await llamarBackendVps(url, accion, datos); if (rv && rv.__recaer) { const eR = new Error(rv.error || 'VPS'); eR.__recaerU187 = true; throw eR; } try { console.log('⚡ ' + accion + ' por el VPS en ' + (Date.now() - t0v) + ' ms'); } catch (e) { /* nada */ } if (accion === 'comprar' && rv && rv.srv686 === true) window.__srv686U187 = true; return rv; }
+        catch (eV) { if (ACCIONES_PLATA_U187.has(String(accion || '')) && !(eV && eV.__recaerU187) && !(String(accion || '') === 'comprar' && window.__srv686U187 === true && datos && /^[A-Za-z0-9_-]{6,48}$/.test(String(datos.idCompra || '')))) {   /* 🛒 u187: pudo haberse hecho: no se repite; el siguiente toque va por Google · «comprar» con llave SÍ se repite ya en Google con la MISMA llave (Mary 686: misma llave = misma compra) */
+            window.__vpsCaido = true; setTimeout(() => { window.__vpsCaido = false; }, 120000); const eP = new Error('El servidor tardó en responder. Revisa si quedó hecho antes de repetirlo.'); eP.codigoRed = true; eP.vpsLentoU187 = true; throw eP; }
+          console.warn('Servidor rápido no respondió, voy por Google:', eV && eV.message); window.__vpsCaido = true; setTimeout(() => { window.__vpsCaido = false; }, 120000); return llamarBackendBase(accion, Object.assign({}, datos || {}, { __google: true })); } }
       if (!currentUser) throw new Error('Debes iniciar sesión.');
       let idToken;
       try {
@@ -32990,6 +33079,21 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       return salida;
     }
 
+    // 📺 u189 · 1 pantalla = 1 dispositivo (Mary 692): aviso arriba del código; «Sí, cambiar» / «No» dentro de la página (sin confirm())
+    function p692Html(p, siJs) {
+      if (!p || !p.texto) return '';
+      const preg = p.tipo === 'pregunta', malo = p.tipo === 'sin_cambio' || p.tipo === 'reintentar', listo = p.tipo === 'cambio_hecho' || p.tipo === 'cambiando';
+      const tono = malo ? 'bg-amber-500/10 border-amber-500/40 text-amber-100' : listo ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100' : 'bg-sky-500/10 border-sky-500/40 text-sky-100';
+      const txt = escaparHtml(p.texto).replace(/\*([^*]+)\*/g, '<b>$1</b>');
+      return `<div data-p692="1" data-no="${escaparHtml(p.textoNo || 'Listo 😊 Sigue disfrutando en tu dispositivo de siempre.')}" class="p-3 mb-2 rounded-xl border ${tono} text-[12px] leading-relaxed">
+          <i class="fa-solid ${malo ? 'fa-tv' : listo ? 'fa-circle-check' : 'fa-mobile-screen'} mr-1"></i>${txt}
+          ${preg ? `<div class="mt-2.5 grid grid-cols-2 gap-2">
+            <button type="button" onclick="${siJs}" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs"><i class="fa-solid fa-right-left mr-1"></i>Sí, cambiar</button>
+            <button type="button" onclick="p692No(this)" class="py-2 rounded-lg bg-gray-800 border border-gray-700 text-gray-200 font-bold text-xs">No</button></div>` : ''}
+        </div>`;
+    }
+    function p692No(b) { const d = b && b.closest ? b.closest('[data-p692]') : null; if (!d) return; d.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i>' + escaparHtml(d.getAttribute('data-no') || ''); d.className = 'p-3 mb-2 rounded-xl border bg-gray-800/70 border-gray-700 text-gray-200 text-[12px] leading-relaxed'; }
+
     function pintarOtpNetflix(ambito, id) {
       const box = document.getElementById(`resNf_${ambito}_${id}`);
       const vig = vigentesNetflix(ambito, id);
@@ -33032,7 +33136,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       box.innerHTML = `<div class="p-3 bg-red-500/10 border border-red-500/40 rounded-lg text-[11px] text-red-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ${escaparHtml(mensaje)}</div>`;
     }
 
-    async function pedirCodigoNetflix(id, ambito) {
+    async function pedirCodigoNetflix(id, ambito, cambio692) {
       const btn = document.getElementById(`btnOtpNf_${ambito}_${id}`);
       const original = btn ? btn.innerHTML : '';
       if (btn) { btn.disabled = true; btn.innerHTML = SPINNER_NF + ' Buscando...'; }
@@ -33047,12 +33151,16 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
           return;
         }
         if (!obtenerBackendUrl()) throw new Error('El servicio de códigos no está disponible por ahora. Contacta a soporte.');
-        const r = await llamarBackend('otp', { id: id });
+        const r = await llamarBackend('otp', cambio692 === true ? { id: id, cambio692: true } : { id: id });   // 📺 u189
         if (!r.ok) {
           pintarErrorNetflix(ambito, id, r.error || 'No se pudo obtener el código.');
         } else {
           netflixResultadosOtp[ambito + '_' + id] = { lista: r.resultados || [] };
-          pintarOtpNetflix(ambito, id);
+          if (r.p692 && r.p692.texto) {   // 📺 u189 · 1 pantalla = 1 dispositivo
+            const box692 = document.getElementById(`resNf_${ambito}_${id}`);
+            if ((r.resultados || []).length) pintarOtpNetflix(ambito, id); else if (box692) box692.innerHTML = '';
+            if (box692) box692.innerHTML = p692Html(r.p692, `pedirCodigoNetflix('${escaparJsAttr(id)}','${escaparJsAttr(ambito)}',true)`) + box692.innerHTML;
+          } else pintarOtpNetflix(ambito, id);
         }
       } catch (e) {
         pintarErrorNetflix(ambito, id, e && e.message ? e.message : 'Error al consultar el código.');
