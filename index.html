@@ -4,6 +4,40 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <script>
+    // 🕒 u191 · zona horaria de la página (solo cómo se MUESTRAN las horas; ningún cálculo cambia).
+    (function () {
+      var CLAVE = 'epicZonaHoraria', ZONAS = { bogota: 'America/Bogota', madrid: 'Europe/Madrid', dispositivo: '' };
+      var NOMBRES = { bogota: 'Colombia (Bogotá)', madrid: 'España (Madrid)', dispositivo: 'La de mi dispositivo' };
+      function clave() { var v = ''; try { v = localStorage.getItem(CLAVE) || ''; } catch (e) { v = ''; } return Object.prototype.hasOwnProperty.call(ZONAS, v) ? v : 'bogota'; }
+      function iana() { var z = ZONAS[clave()]; return z ? z : undefined; }
+      var oriS = Date.prototype.toLocaleString, oriT = Date.prototype.toLocaleTimeString, oriD = Date.prototype.toLocaleDateString;
+      function opc(o) {
+        if (o !== undefined && o !== null && typeof o !== 'object') return o;
+        var z = iana(), n = {}, k;
+        if (o) for (k in o) n[k] = o[k];
+        if (!('timeZone' in n)) { if (z) n.timeZone = z; }   // solo las llamadas SIN timeZone; cualquier timeZone explícito (Bogotá, UTC, undefined) queda tal cual
+        return n;
+      }
+      function envolver(ori) { return function (loc, o) { var r; if (typeof loc === 'string' && /^en-CA/i.test(loc)) return ori.call(this, loc, o); /* las 'en-CA' son claves de día (AAAA-MM-DD): nunca se tocan */ try { r = ori.call(this, loc, opc(o)); } catch (e) { r = ori.call(this, loc, o); } return r; }; }
+      Date.prototype.toLocaleString = envolver(oriS); Date.prototype.toLocaleTimeString = envolver(oriT); Date.prototype.toLocaleDateString = envolver(oriD);
+      // partes de una fecha en la zona elegida (para los formateos armados a mano)
+      function partes(f) {
+        var d = f instanceof Date ? f : new Date(f), z = iana(), o = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+        if (isNaN(d.getTime())) return null;
+        if (z) o.timeZone = z;
+        var P = {}; try { new Intl.DateTimeFormat('en-GB', o).formatToParts(d).forEach(function (x) { P[x.type] = x.value; }); } catch (e) { return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), mi: d.getMinutes() }; }
+        return { y: +P.year, m: +P.month, d: +P.day, h: (+P.hour) % 24, mi: +P.minute };
+      }
+      window.EPIC_ZONA = {
+        clave: clave, iana: iana, nombres: NOMBRES, partes: partes,
+        poner: function (v) { if (!Object.prototype.hasOwnProperty.call(ZONAS, v)) return false; try { localStorage.setItem(CLAVE, v); } catch (e) { return false; } return true; },
+        // una sola función para mostrar fecha/hora: EPIC_ZONA.formatear(x, { day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' })
+        formatear: function (x, o) { var d = x instanceof Date ? x : new Date(x); return isNaN(d.getTime()) ? '' : d.toLocaleString('es-CO', o || { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }); },
+        hora: function (x) { var p = partes(x); return p ? p.h : 0; }
+      };
+    })();
+  </script>
+  <script>
     // 📱 iPhone: al tocar un campo de texto Safari agranda la página y no vuelve a su tamaño. Así se queda ajustada a la pantalla (el zoom con dos dedos sigue funcionando).
     try { if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) { var vpm = document.querySelector('meta[name="viewport"]'); if (vpm) vpm.setAttribute('content', 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'); } } catch (e) { /* nada */ }
   </script>
@@ -1210,6 +1244,13 @@
         </div>
       </div>
 
+      <div id="zonaHorariaCaja" class="mb-4 p-3 rounded-2xl border border-gray-800 bg-gray-900/60 flex items-center gap-3">
+        <span class="text-lg shrink-0">🕒</span>
+        <div class="min-w-0 flex-1"><p class="text-[10px] text-gray-400 uppercase font-bold">Zona horaria</p><p id="zonaHorariaAhora" class="text-[11px] text-gray-500 truncate"></p></div>
+        <select id="zonaHorariaSel" onchange="cambiarZonaHoraria(this.value)" class="shrink-0 bg-gray-800 border border-gray-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none">
+          <option value="bogota">Colombia (Bogotá)</option><option value="madrid">España (Madrid)</option><option value="dispositivo">La de mi dispositivo</option>
+        </select>
+      </div>
       <div id="bannerDealer" class="hidden dealer-banner mb-4"></div>
       <!-- Panel de control (solo administrador y moderador) -->
       <div id="perfilAdminPanel" class="hidden mb-4 rounded-2xl overflow-hidden border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-gray-900 to-gray-900">
@@ -4024,6 +4065,7 @@
         <div id="actCuerpo" class="space-y-4"><p class="text-center text-sm text-gray-500 py-10">Cargando actividad…</p></div>
       </div>
       <div id="adminSecReporte" class="hidden space-y-4">
+        <!-- 💹 u192 --><div id="rv192Caja" class="hidden space-y-4"></div><!-- /💹 u192 -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-900 border border-emerald-500/30 p-4 rounded-2xl">
           <div>
             <h3 class="text-base font-black text-white flex items-center gap-2"><i class="fa-solid fa-chart-line text-emerald-400"></i> Reporte de ventas</h3>
@@ -5546,14 +5588,14 @@
     <div class="min-h-full flex flex-col items-center px-4 py-8" style="padding-top:max(2rem, env(safe-area-inset-top));">
       <div class="w-full max-w-sm">
         <div class="text-center mb-5">
-          <p class="nf-wordmark text-3xl">NETFLIX</p>
+          <p id="cpMarca" class="nf-wordmark text-3xl">NETFLIX</p>
           <p class="text-xs text-gray-400 mt-2">Código de acceso · Epic Channels</p>
         </div>
         <div id="cpContenido" class="rounded-3xl border border-red-500/40 bg-gradient-to-b from-red-600/10 to-gray-900 p-5 shadow-2xl shadow-red-900/20"></div>
         <ol class="mt-5 space-y-2 text-[12px] text-gray-300">
-          <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">1</span>En Netflix pide el código ("Usar un código de inicio de sesión" o "Enviar código").</li>
+          <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">1</span><span>En <span data-cpplat>Netflix</span> pide el código ("Usar un código de inicio de sesión" o "Enviar código").</span></li>
           <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">2</span>Espera unos 30 segundos y toca <b class="text-white">Ver código</b> aquí.</li>
-          <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">3</span>Escribe el código en Netflix. No cambies el correo, la contraseña ni el PIN.</li>
+          <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">3</span><span>Escribe el código en <span data-cpplat>Netflix</span>. No cambies el correo, la contraseña, el PIN ni el nombre del perfil.</span></li>
         </ol>
         <p class="mt-5 text-[11px] text-gray-500 text-center leading-relaxed"><i class="fa-solid fa-lock mr-1"></i>Este enlace es personal: no lo compartas. Cambia cada vez que se renueva el mes.</p>
         <div class="mt-4 text-center"><button type="button" onclick="cerrarVistaCodigoPublico()" class="text-[11px] text-gray-400 underline">Ir a Epic Channels</button></div>
@@ -6450,6 +6492,32 @@
       clearTimeout(avisoLocalGuardar._t); avisoLocalGuardar._t = setTimeout(() => { try { renderizarNotificaciones(); } catch (e) { /* nada */ } }, 50);
     }
     function avisosLocalesQuitar(id) { try { const L = avisosLocalesLeer().filter((n) => id && n.id !== id); if (id) localStorage.setItem(avisosLocalesClave(), JSON.stringify(L)); else localStorage.removeItem(avisosLocalesClave()); } catch (e) { /* nada */ } }
+    // 🕒 u191 · zona horaria: pintar la tarjeta, guardar la elección y recargar para que todo se muestre con la zona nueva
+    function pintarZonaHoraria() {
+      try {
+        const sel = document.getElementById('zonaHorariaSel'), tx = document.getElementById('zonaHorariaAhora'); if (!sel || !window.EPIC_ZONA) return;
+        sel.value = EPIC_ZONA.clave();
+        if (tx) tx.textContent = 'Ahora: ' + EPIC_ZONA.formatear(new Date(), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      } catch (e) { /* nada */ }
+    }
+    async function cambiarZonaHoraria(v) {
+      if (!window.EPIC_ZONA || !EPIC_ZONA.poner(v)) return;
+      let guardo = true;
+      try { if (currentUser && !modoPruebaCliente) await db.collection('usuarios').doc(currentUser.uid).set({ zonaHoraria: v }, { merge: true }); } catch (e) { guardo = false; }
+      try { sessionStorage.setItem('epicZonaRecarga', '1'); window.__zonaSinGuardar = guardo ? '' : v; sessionStorage.setItem('epicZonaSinGuardar', guardo ? '' : v); } catch (e) { /* nada */ }
+      if (!guardo) { mostrarToast('No pude guardar la zona en tu perfil; queda solo en este aparato.'); setTimeout(() => { location.reload(); }, 1800); return; }
+      mostrarToast('Zona horaria cambiada. Recargando…'); setTimeout(() => { location.reload(); }, 500);
+    }
+    function zonaHorariaDesdePerfil(v) {
+      try {
+        let sg = ''; try { sg = sessionStorage.getItem('epicZonaSinGuardar') || ''; } catch (e) { sg = ''; }
+        if (sg && sg === (window.EPIC_ZONA && EPIC_ZONA.clave())) { pintarZonaHoraria(); return; }   // la elección local no se guardó en el perfil: no se pisa con el valor viejo
+        if (!window.EPIC_ZONA || !EPIC_ZONA.nombres || !Object.prototype.hasOwnProperty.call(EPIC_ZONA.nombres, v) || v === EPIC_ZONA.clave()) { pintarZonaHoraria(); return; }
+        let ya = ''; try { ya = sessionStorage.getItem('epicZonaRecarga') || ''; } catch (e) { ya = ''; }
+        if (!EPIC_ZONA.poner(v)) return;
+        if (!ya) { try { sessionStorage.setItem('epicZonaRecarga', '1'); } catch (e) { /* nada */ } location.reload(); } else pintarZonaHoraria();   // una sola recarga por sesión: nunca en bucle
+      } catch (e) { /* nada */ }
+    }
     function mostrarToast(mensaje, ms) {
       const toast = document.getElementById('toastNotif');
       const txt = document.getElementById('txtToastMensaje');
@@ -8878,7 +8946,8 @@
       const ind = String((prodInfo && (prodInfo.indicacionesEntrega || (((catalogoUnificado || []).find(p => p.docId === (prodInfo.docId || prodInfo.productoId)) || {}).indicacionesEntrega))) || '').trim();
       const pk = /prime|amazon/i.test(String((prodInfo && (prodInfo.nombre || prodInfo.productoNombre)) || '')) ? '\n\n⚠️ No actives "Add a passkey" en Amazon: la cuenta se cae y la garantía no cubre.' : '';
       const lc = linkCodigosEntrega(prodInfo, cuentas);
-      return (ind && base.indexOf(ind.slice(0, 40)) === -1 ? base + '\n\n' + ind : base) + pk + (lc && base.indexOf(lc) === -1 ? '\n\n📩 ¿Te piden un código? Míralo aquí 👉 ' + lc : '');
+      const g696 = garantiaPerfilProd696(prodInfo);   // 🆔 696
+      return (ind && base.indexOf(ind.slice(0, 40)) === -1 ? base + '\n\n' + ind : base) + pk + (lc && base.indexOf(lc) === -1 ? '\n\n📩 ¿Te piden un código? Míralo aquí 👉 ' + lc : '') + (g696 && base.indexOf(g696) === -1 ? '\n\n' + g696 : '');
     }
     // 🔗 TIENDAS: enlace de códigos del producto (o el general de la tienda). {correo} = el correo de la primera cuenta. En Epic no se usa.
     function linkCodigosDesdeUI(pre) { const el = document.getElementById(pre + 'LinkCod'); const v = String((el && el.value) || '').trim(); return /^https:\/\/[^\s"'<>]{4,400}$/i.test(v) ? v : ''; }
@@ -9186,6 +9255,7 @@
           if (doc.exists) {
             const dataU = doc.data();
             try { ldAplicarVivo(dataU); } catch (eV) { /* nada */ }
+            try { zonaHorariaDesdePerfil(dataU.zonaHoraria); } catch (eZ) { /* 🕒 u191 */ }
             try { favAplicarVivo(dataU.favoritos); } catch (eF) { /* nada */ }   // ❤️ u120
             try { window.miRanking = dataU.rankingMes || null; rankingEscuchar(); pintarFranjaRanking(); } catch (eR) { /* nada */ }
             // 🧪 durante la prueba de compra simulada el saldo es de mentira: el real se guarda aparte y se repone al terminar
@@ -10204,6 +10274,188 @@
       } catch (e) { console.warn(e); }
     });
 
+    // 💹 u192 INICIO · INGRESOS Y GASTOS MES A MES (solo el dueño, solo en la tienda de Alex). Pedido de Alex 19-dic.
+    //  Fila por mes: «Mes · ingreso (ya con descuentos) · gastos · lo que queda»; verde si queda plata, rojo si no; arriba el acumulado del año;
+    //  al tocar un mes se abre el detalle de descuentos y de gastos. Casilla «🧾 Gastos»: Alex anota gastos fijos (cada mes hasta quitarlos) o puntuales.
+    //  Todo en pesos (COP). Las ventas pagadas en USDT ya guardan su valor en pesos (compras.total) y la tasa del día (compras.tasaUsdt).
+    //  Un gasto en dólares se pasa a pesos con la tasa USDT promedio de las ventas de ese mes (si no hay, la tasa de hoy).
+    //  Se guarda en secretos/gastos_negocio (las reglas solo dejan leer y escribir al administrador). Solo lee compras y recargas.
+    const RV192_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const RV192_PLANTILLA = [
+      { categoria: 'Google Cloud / Firebase', moneda: 'COP' }, { categoria: 'VPS', moneda: 'USD' }, { categoria: 'Claude', moneda: 'USD' },
+      { categoria: 'DeepSeek', moneda: 'USD' }, { categoria: 'Dominios', moneda: 'USD' }, { categoria: 'WhatsApp / números', moneda: 'COP' },
+      { categoria: 'Proxies / VPN Mullvad', moneda: 'COP' }, { categoria: 'Tailscale', moneda: 'USD' }, { categoria: 'Otro', moneda: 'COP' }];
+    let rv192Datos = null, rv192Gastos = [], rv192Abierto = {}, rv192Anio = 0, rv192Cargando = false, rv192Confirmar = '';
+    function rv192Puede() { return !window.EPIC_TIENDA && typeof esAdminSesionActual === 'function' && esAdminSesionActual(); }
+    function rv192MesCol(f) { const d = new Date(f); if (isNaN(d.getTime())) return ''; return new Date(d.getTime() - 5 * 3600000).toISOString().slice(0, 7); }
+    function rv192MesHoy() { return rv192MesCol(Date.now()); }
+    function rv192NombreMes(k) { const p = String(k || '').split('-'); return (RV192_MESES[Number(p[1]) - 1] || k) + ' ' + (p[0] || ''); }
+    function rv192MesAnterior(k) { const p = String(k).split('-').map(Number); const a = p[1] === 1 ? p[0] - 1 : p[0], m = p[1] === 1 ? 12 : p[1] - 1; return a + '-' + String(m).padStart(2, '0'); }
+    function rv192Aplica(g, k) { if (!g || !(Number(g.monto) > 0)) return false; if (g.tipo === 'fijo') return String(g.mes || '') <= k && (!g.hasta || k <= String(g.hasta)); return String(g.mes || '') === k; }
+    // Cálculo puro (lo usa también la herramienta de solo lectura del estudio). compras y recargas = datos tal cual de Firestore.
+    function rv192Calcular(compras, recargas, gastos, op) {
+      op = op || {}; const valida = op.valida || (() => true), M = {};
+      const mes = (k) => M[k] || (M[k] = { mes: k, cobrado: 0, descPrecio: 0, nDescPrecio: 0, obsequios: 0, premios: 0, devoluciones: 0, bonos: 0, costoCuentas: 0, ordenes: 0, cuentas: 0, credito: 0, tasas: [], anotados: [] });
+      (compras || []).forEach((c) => { if (!c || !valida(c)) return; const k = rv192MesCol(c.fecha); if (!k) return; const r = mes(k);
+        const tot = Math.max(0, Number(c.total) || 0), cant = parseInt(c.cantidad, 10) || 0, lista = Number(c.precioLista) || 0, costo = Number(c.costoTotal);
+        r.costoCuentas += (isNaN(costo) || costo < 0) ? 0 : costo;
+        if (Number(c.tasaUsdt) > 1000) r.tasas.push(Number(c.tasaUsdt));
+        if (c.esBonificacion || c.regalo) { r.obsequios += cant || 1; return; }
+        if (!tot) return;   // revertidas (total 0) y ventas sin valor: no suman
+        r.cobrado += tot; r.ordenes++; r.cuentas += cant; r.credito += Number(c.pagadoConCredito) || 0;
+        if (lista > 0 && cant > 0 && lista * cant > tot) { r.descPrecio += lista * cant - tot; r.nDescPrecio++; } });
+      (recargas || []).forEach((x) => { const est = String((x && x.estado) || ''); if (!x || !(est === 'aprobado' || est === 'ajuste') || !valida(x)) return;   /* premios y devoluciones quedan como «ajuste» */ const k = rv192MesCol(x.fecha); if (!k) return; const r = mes(k), met = String(x.metodo || '');
+        if (/premio/i.test(met)) r.premios += Number(x.monto) || 0;
+        else if (/devoluci/i.test(met)) r.devoluciones += Number(x.monto) || 0;
+        if (est === 'aprobado') r.bonos += Math.max(0, Number(x.bono) || 0) + Math.max(0, Number(x.descuento) || 0); });
+      const hoy = op.mesHoy || rv192MesHoy(), tasaHoy = Number(op.tasaHoy) || 0;
+      (gastos || []).forEach((g) => { if (g && Number(g.monto) > 0 && g.mes) { const k0 = String(g.mes); if (k0 <= hoy) mes(k0); } });
+      const claves = Object.keys(M).sort(); if (claves.length) { let k = claves[0]; while (k < hoy) { mes(k); k = rv192MesSiguiente(k); } mes(hoy); }
+      return Object.keys(M).sort().map((k) => { const r = M[k];
+        const tasa = r.tasas.length ? Math.round(r.tasas.reduce((a, b) => a + b, 0) / r.tasas.length) : tasaHoy;
+        (gastos || []).forEach((g) => { if (!rv192Aplica(g, k)) return; const usd = String(g.moneda) === 'USD', m = Number(g.monto) || 0;
+          r.anotados.push({ id: g.id, nombre: g.nombre || g.categoria || 'Gasto', categoria: g.categoria || 'Otro', tipo: g.tipo === 'fijo' ? 'fijo' : 'puntual', moneda: usd ? 'USD' : 'COP', monto: m, tasa: usd ? tasa : 0, cop: usd ? (tasa > 0 ? Math.round(m * tasa) : 0) : m, sinTasa: usd && !(tasa > 0) }); });
+        r.tasa = tasa; r.saldoRegalado = r.premios + r.devoluciones + r.bonos;
+        r.bruto = r.cobrado + r.descPrecio; r.descuentos = r.descPrecio + r.saldoRegalado; r.ingreso = r.cobrado - r.saldoRegalado;
+        r.gastosAnotados = r.anotados.reduce((a, g) => a + g.cop, 0); r.gastos = r.costoCuentas + r.gastosAnotados; r.queda = r.ingreso - r.gastos;
+        delete r.tasas; return r; });
+    }
+    function rv192MesSiguiente(k) { const p = String(k).split('-').map(Number); const a = p[1] === 12 ? p[0] + 1 : p[0], m = p[1] === 12 ? 1 : p[1] + 1; return a + '-' + String(m).padStart(2, '0'); }
+    function rv192Ref() { return db.collection('secretos').doc('gastos_negocio'); }
+    // Una sola lectura de «compras» para el tablero del reporte (cargarDashboardVentas) y esta caja: caché compartida de 60 s.
+    //  Si las dos se piden a la vez al abrir la pestaña, comparten la misma lectura. forzar = leer de nuevo. Si la lectura falla, no se guarda.
+    let rv192ComprasCache = null;
+    function rv192ComprasSnap(forzar) {
+      if (!forzar && rv192ComprasCache && Date.now() - rv192ComprasCache.el < 60000) return rv192ComprasCache.p;
+      const p = db.collection('compras').get(); rv192ComprasCache = { el: Date.now(), p };
+      p.catch(() => { if (rv192ComprasCache && rv192ComprasCache.p === p) rv192ComprasCache = null; }); return p;
+    }
+    async function rv192Cargar(forzar) {
+      const caja = document.getElementById('rv192Caja'); if (!caja) return;
+      if (!rv192Puede()) { caja.classList.add('hidden'); caja.innerHTML = ''; return; }
+      caja.classList.remove('hidden'); if (rv192Cargando) return; if (rv192Datos && !forzar && Date.now() - rv192Datos.el < 60000) { rv192Pintar(); return; }
+      rv192Cargando = true; if (!rv192Datos) caja.innerHTML = '<p class="text-xs text-gray-400 py-4 text-center"><i class="fa-solid fa-spinner fa-spin text-emerald-400 mr-1"></i> Calculando ingresos y gastos…</p>';
+      try {
+        const [sc, sr, sg] = await Promise.all([rv192ComprasSnap(forzar), db.collection('recargas').get(), rv192Ref().get()]);
+        const compras = [], recargas = []; sc.forEach((d) => compras.push(d.data())); sr.forEach((d) => recargas.push(d.data()));
+        const g = sg && sg.exists ? (sg.data() || {}) : {}; rv192Gastos = Array.isArray(g.items) ? g.items : [];
+        rv192Datos = { el: Date.now(), compras, recargas };
+        rv192Pintar();
+      } catch (e) { caja.innerHTML = `<p class="text-xs text-red-400 py-3">No se pudieron calcular los ingresos y gastos: ${escaparHtml(String((e && e.message) || e))}</p>`; }
+      finally { rv192Cargando = false; }
+    }
+    function rv192Filas() {
+      if (!rv192Datos) return [];
+      const valida = (x) => { try { return x && x.productoNombre !== undefined ? compraValidaParaReporte(x) : !(EMAILS_EXCLUIDOS_REPORTE || []).includes(String(x.usuarioEmail || '').trim().toLowerCase()); } catch (e) { return true; } };
+      const tasaHoy = (typeof tasaUsdtPagina !== 'undefined' && tasaUsdtPagina && tasaUsdtPagina.base > 1000) ? tasaUsdtPagina.base : 0;
+      return rv192Calcular(rv192Datos.compras, rv192Datos.recargas, rv192Gastos, { valida, tasaHoy });
+    }
+    function rv192Dinero(v) { return formatoCOP(v); }
+    function rv192Pintar() {
+      const caja = document.getElementById('rv192Caja'); if (!caja || !rv192Puede()) return;
+      const filas = rv192Filas(), hoy = rv192MesHoy(), anios = [...new Set(filas.map((f) => f.mes.slice(0, 4)).concat([hoy.slice(0, 4)]))].sort();
+      if (!rv192Anio || !anios.includes(String(rv192Anio))) rv192Anio = Number(hoy.slice(0, 4));
+      const delAnio = filas.filter((f) => f.mes.slice(0, 4) === String(rv192Anio));
+      const acu = delAnio.reduce((a, f) => ({ ingreso: a.ingreso + f.ingreso, gastos: a.gastos + f.gastos, queda: a.queda + f.queda, descuentos: a.descuentos + f.descuentos }), { ingreso: 0, gastos: 0, queda: 0, descuentos: 0 });
+      const color = (v) => v >= 0 ? 'text-emerald-400' : 'text-rose-400';
+      const sinTasa = delAnio.some((f) => f.anotados.some((g) => g.sinTasa));
+      const filaHtml = (f) => { const ab = !!rv192Abierto[f.mes], bien = f.queda >= 0;
+        const lin = (t, v, cls, sub) => `<div class="flex items-start justify-between gap-3 py-1"><span class="text-gray-300">${t}${sub ? `<span class="block text-[10px] text-gray-500">${sub}</span>` : ''}</span><span class="font-bold ${cls || 'text-white'} shrink-0">${v}</span></div>`;
+        const det = !ab ? '' : `<div class="px-3 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]" data-rv192-detalle="${f.mes}">
+            <div class="rounded-xl bg-gray-950/60 border border-gray-800 p-3">
+              <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300 mb-1">Ingreso del mes</p>
+              ${lin('Ventas a precio de lista', rv192Dinero(f.bruto), 'text-white', `${f.ordenes} órdenes · ${f.cuentas} cuentas`)}
+              ${lin('− Descuentos de precio', '-' + rv192Dinero(f.descPrecio), 'text-amber-300', `promos %, precio por cantidad, combos y cupones (${f.nDescPrecio} ${f.nDescPrecio === 1 ? 'orden' : 'órdenes'})`)}
+              ${lin('− Premios del ranking', '-' + rv192Dinero(f.premios), 'text-amber-300', 'saldo regalado: no entró plata')}
+              ${lin('− Devoluciones a saldo', '-' + rv192Dinero(f.devoluciones), 'text-amber-300', 'por garantía')}
+              ${lin('− Bonos de recarga', '-' + rv192Dinero(f.bonos), 'text-amber-300', 'saldo extra de la recarga bonificada')}
+              <div class="border-t border-gray-800 mt-1 pt-1">${lin('= Ingreso con descuentos', rv192Dinero(f.ingreso), 'text-emerald-300')}</div>
+              ${f.obsequios ? `<p class="text-[10px] text-gray-500 mt-1">🎁 ${f.obsequios} cuenta(s) de obsequio: no se cobraron (su costo va en gastos).</p>` : ''}
+              ${f.credito ? `<p class="text-[10px] text-gray-500">💳 ${rv192Dinero(f.credito)} vendido a crédito (ya está dentro del ingreso).</p>` : ''}
+            </div>
+            <div class="rounded-xl bg-gray-950/60 border border-gray-800 p-3">
+              <p class="text-[10px] font-black uppercase tracking-wider text-rose-300 mb-1">Gastos del mes</p>
+              ${lin('Costo de las cuentas vendidas', rv192Dinero(f.costoCuentas), 'text-white', 'lo que costaron (proveedor o propias)')}
+              ${f.anotados.map((g) => lin(escaparHtml(g.nombre) + (g.tipo === 'fijo' ? ' <span class="text-[9px] text-sky-300">(fijo)</span>' : ''), g.sinTasa ? 'sin tasa' : rv192Dinero(g.cop), g.sinTasa ? 'text-amber-300' : 'text-white', g.moneda === 'USD' ? `US$ ${Number(g.monto).toLocaleString('es-CO')} × ${g.tasa ? formatoCOP(g.tasa) : '—'}` : escaparHtml(g.categoria))).join('') || '<p class="text-[10px] text-gray-500 py-1">Sin gastos anotados este mes.</p>'}
+              <div class="border-t border-gray-800 mt-1 pt-1">${lin('= Total gastos', rv192Dinero(f.gastos), 'text-rose-300')}</div>
+            </div>
+          </div>`;
+        return `<div class="rounded-xl border ${bien ? 'border-emerald-500/25 bg-emerald-500/[.04]' : 'border-rose-500/30 bg-rose-500/[.05]'}">
+          <button type="button" onclick="rv192Tocar('${f.mes}')" class="w-full grid grid-cols-[1.1fr_1fr_1fr_1fr_auto] items-center gap-2 px-3 py-2.5 text-left">
+            <span class="text-xs font-black text-white">${rv192NombreMes(f.mes).split(' ')[0]}${f.mes === hoy ? ' <span class="text-[9px] font-bold text-gray-500">(en curso)</span>' : ''}</span>
+            <span class="text-xs font-bold text-gray-100 text-right">${rv192Dinero(f.ingreso)}</span>
+            <span class="text-xs font-bold text-gray-300 text-right">${rv192Dinero(f.gastos)}</span>
+            <span class="text-xs font-black text-right ${color(f.queda)}">${rv192Dinero(f.queda)}</span>
+            <i class="fa-solid fa-chevron-${ab ? 'up' : 'down'} text-[10px] text-gray-500"></i>
+          </button>${det}</div>`; };
+      caja.innerHTML = `<div class="p-4 rounded-2xl bg-gray-900 border border-emerald-500/30 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 class="text-base font-black text-white flex items-center gap-2">💹 Ingresos y gastos mes a mes</h3><p class="text-[11px] text-gray-400">Ingreso ya con descuentos · gastos · lo que queda. Toca un mes para ver el detalle.</p></div>
+          <div class="flex items-center gap-1.5"><select id="rv192Anio" onchange="rv192Anio=Number(this.value);rv192Pintar()" class="bg-gray-800 border border-gray-700 rounded-xl px-2 py-1.5 text-xs text-white">${anios.map((a) => `<option value="${a}"${Number(a) === rv192Anio ? ' selected' : ''}>${a}</option>`).join('')}</select>
+          <button type="button" onclick="rv192Cargar(true)" class="px-3 py-1.5 rounded-xl bg-gray-800 border border-gray-700 text-xs text-gray-200"><i class="fa-solid fa-rotate"></i></button></div>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 sm:gap-2" id="rv192Acumulado">
+          <div class="rounded-xl bg-gray-800/70 border border-gray-700 p-2 sm:p-3 min-w-0"><span class="text-[10px] text-gray-400 block">Ingreso ${rv192Anio}</span><span class="text-[13px] sm:text-lg font-black text-white block whitespace-nowrap">${rv192Dinero(acu.ingreso)}</span><span class="text-[10px] text-gray-500">con descuentos (−${rv192Dinero(acu.descuentos)})</span></div>
+          <div class="rounded-xl bg-gray-800/70 border border-gray-700 p-2 sm:p-3 min-w-0"><span class="text-[10px] text-gray-400 block">Gastos ${rv192Anio}</span><span class="text-[13px] sm:text-lg font-black text-rose-300 block whitespace-nowrap">${rv192Dinero(acu.gastos)}</span><span class="text-[10px] text-gray-500">cuentas + gastos anotados</span></div>
+          <div class="rounded-xl p-2 sm:p-3 min-w-0 border ${acu.queda >= 0 ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-rose-500/10 border-rose-500/40'}"><span class="text-[10px] text-gray-300 block">Queda ${rv192Anio}</span><span class="text-[13px] sm:text-lg font-black block whitespace-nowrap ${color(acu.queda)}">${rv192Dinero(acu.queda)}</span><span class="text-[10px] ${color(acu.queda)}">${acu.queda >= 0 ? 'el negocio deja plata' : 'el negocio pierde plata'}</span></div>
+        </div>
+        <div class="grid grid-cols-[1.1fr_1fr_1fr_1fr_auto] gap-2 px-3 text-[10px] font-black uppercase tracking-wider text-gray-500"><span>Mes</span><span class="text-right">Ingreso</span><span class="text-right">Gastos</span><span class="text-right">Queda</span><span class="w-[10px]"></span></div>
+        <div class="space-y-1.5" id="rv192Meses">${delAnio.length ? delAnio.map(filaHtml).join('') : '<p class="text-xs text-gray-500 py-3 text-center">Sin datos en este año.</p>'}</div>
+        ${sinTasa ? '<p class="text-[10px] text-amber-300">⚠️ Hay gastos en dólares en meses sin tasa USDT guardada: no se sumaron. Anótalos en pesos o espera a tener la tasa.</p>' : ''}
+        <p class="text-[10px] text-gray-500">Todo en pesos. Las ventas pagadas con USDT ya guardan su valor en pesos. Los gastos en dólares usan la tasa USDT promedio de las ventas de ese mes.</p>
+      </div>
+      ${rv192GastosHtml()}`;
+    }
+    function rv192Tocar(k) { rv192Abierto[k] = !rv192Abierto[k]; rv192Pintar(); }
+    function rv192GastosHtml() {
+      const hoy = rv192MesHoy(), inp = 'bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none';
+      const activos = rv192Gastos.filter((g) => g && Number(g.monto) > 0).slice().sort((a, b) => (a.tipo === b.tipo ? String(b.mes).localeCompare(String(a.mes)) : a.tipo === 'fijo' ? -1 : 1));
+      const filaPl = (p, i) => `<div class="grid grid-cols-12 sm:grid-cols-[1.4fr_1fr_.7fr_1fr_1fr_auto] gap-1.5 items-center p-2 rounded-xl bg-gray-950/50 border border-gray-800" data-rv192-pl="${i}">
+          <input id="rv192PlNom${i}" value="${escaparHtml(p.categoria === 'Otro' ? '' : p.categoria)}" placeholder="${p.categoria === 'Otro' ? 'Nombre del gasto' : ''}" class="${inp} col-span-8 sm:col-span-1">
+          <input id="rv192PlMonto${i}" type="number" min="0" step="any" placeholder="Monto" class="${inp} col-span-4 sm:col-span-1">
+          <select id="rv192PlMon${i}" class="${inp} col-span-3 sm:col-span-1"><option value="COP"${p.moneda === 'COP' ? ' selected' : ''}>COP</option><option value="USD"${p.moneda === 'USD' ? ' selected' : ''}>USD</option></select>
+          <select id="rv192PlTipo${i}" class="${inp} col-span-3 sm:col-span-1"><option value="fijo">Fijo</option><option value="puntual">Puntual</option></select>
+          <input id="rv192PlMes${i}" type="month" value="${hoy}" class="${inp} col-span-3 sm:col-span-1">
+          <button type="button" onclick="rv192Agregar(${i})" class="col-span-3 sm:col-span-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-[11px] font-black">Agregar</button>
+        </div>`;
+      const filaG = (g) => { const conf = rv192Confirmar === g.id;
+        return `<div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-gray-950/50 border border-gray-800" data-rv192-g="${escaparHtml(g.id)}">
+          <div class="min-w-0"><p class="text-xs font-bold text-white truncate">${escaparHtml(g.nombre || g.categoria)} <span class="text-[10px] font-normal text-gray-500">· ${escaparHtml(g.categoria || 'Otro')}</span></p>
+          <p class="text-[10px] text-gray-400">${g.moneda === 'USD' ? 'US$ ' + Number(g.monto).toLocaleString('es-CO') : formatoCOP(g.monto) + ' COP'} · ${g.tipo === 'fijo' ? `fijo desde ${rv192NombreMes(g.mes)}${g.hasta ? ' hasta ' + rv192NombreMes(g.hasta) : ' (cada mes)'}` : 'solo ' + rv192NombreMes(g.mes)}</p></div>
+          ${g.tipo === 'fijo' && g.hasta ? '<span class="text-[10px] text-gray-500 shrink-0">quitado</span>' : `<button type="button" onclick="rv192Quitar('${escaparHtml(g.id)}')" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-black ${conf ? 'bg-rose-500 text-white' : 'bg-gray-800 text-rose-300 border border-gray-700'}">${conf ? '¿Seguro? Toca otra vez' : 'Quitar'}</button>`}
+        </div>`; };
+      return `<div class="p-4 rounded-2xl bg-gray-900 border border-rose-500/30 space-y-3" id="rv192GastosCaja">
+        <div><h3 class="text-base font-black text-white">🧾 Gastos</h3><p class="text-[11px] text-gray-400">Lo que cuesta mantener el negocio. «Fijo» se repite cada mes desde el mes elegido hasta que lo quites; «Puntual» cuenta solo en ese mes. Lo ves solo tú.</p></div>
+        <div class="space-y-1.5"><p class="text-[10px] font-black uppercase tracking-wider text-gray-500">Agregar (pon el valor)</p>${RV192_PLANTILLA.map(filaPl).join('')}</div>
+        <div class="space-y-1.5" id="rv192GastosLista"><p class="text-[10px] font-black uppercase tracking-wider text-gray-500">Tus gastos anotados (${activos.length})</p>${activos.map(filaG).join('') || '<p class="text-xs text-gray-500 py-2">Todavía no has anotado gastos.</p>'}</div>
+      </div>`;
+    }
+    async function rv192Guardar(items) {
+      if (!rv192Puede()) { mostrarToast('Solo el dueño de la tienda puede anotar gastos.'); return false; }
+      try { await rv192Ref().set({ items, actualizadoEl: new Date().toISOString(), por: (currentUser && currentUser.email) || '' }, { merge: true }); rv192Gastos = items; return true; }
+      catch (e) { mostrarToast('No se pudo guardar el gasto: ' + String((e && e.message) || e).slice(0, 120)); return false; }
+    }
+    async function rv192Agregar(i) {
+      const p = RV192_PLANTILLA[i]; if (!p) return; const v = (id) => (document.getElementById(id) || {}).value;
+      const nombre = String(v('rv192PlNom' + i) || '').trim().slice(0, 60) || p.categoria, monto = Number(String(v('rv192PlMonto' + i) || '').replace(',', '.')), mes = String(v('rv192PlMes' + i) || '');
+      if (!(monto > 0)) { mostrarToast('Pon el monto del gasto.'); return; }
+      if (!/^\d{4}-\d{2}$/.test(mes)) { mostrarToast('Elige el mes del gasto.'); return; }
+      const g = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nombre, categoria: p.categoria, monto: Math.round(monto * 100) / 100,
+        moneda: v('rv192PlMon' + i) === 'USD' ? 'USD' : 'COP', tipo: v('rv192PlTipo' + i) === 'puntual' ? 'puntual' : 'fijo', mes, creadoEl: new Date().toISOString() };
+      if (await rv192Guardar(rv192Gastos.concat([g]))) { mostrarToast('🧾 Gasto anotado: ' + nombre); rv192Pintar(); }
+    }
+    async function rv192Quitar(id) {
+      if (rv192Confirmar !== id) { rv192Confirmar = id; rv192Pintar(); return; }
+      rv192Confirmar = ''; const hoy = rv192MesHoy();
+      // Un gasto fijo que ya empezó se cierra en el MES EN CURSO (hasta = este mes): este mes lo conserva y desde el siguiente ya no aparece; la historia no cambia.
+      // Un fijo que empieza en un mes futuro, o un puntual, se borra. También se BORRA un fijo que empieza este mes y se anotó este mismo mes (error al anotar).
+      const corrige = (g) => g.tipo === 'fijo' && String(g.mes) === hoy && !!g.creadoEl && rv192MesCol(g.creadoEl) === hoy;
+      const cierra = (g) => g.id === id && g.tipo === 'fijo' && String(g.mes) <= hoy && !corrige(g);
+      const items = rv192Gastos.map((g) => cierra(g) ? Object.assign({}, g, { hasta: hoy }) : g).filter((g) => !(g.id === id && !cierra(g)));
+      if (await rv192Guardar(items)) { mostrarToast('Gasto quitado.'); rv192Pintar(); }
+    }
+    // 💹 u192 FIN
+
     // ==================== DASHBOARD DE VENTAS ====================
     let chartsDashboard = {};
     let dashboardUltimaCarga = 0;
@@ -10297,7 +10549,7 @@
       estado.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-emerald-400 mr-2"></i> Calculando métricas y gráficas...';
       try {
         await cargarChartJs();
-        const snap = await db.collection('compras').get();
+        const snap = await rv192ComprasSnap(forzar);   // 💹 u192: misma lectura que la caja de ingresos y gastos
         const ventas = [];
         snap.forEach(d => {
           const c = d.data();
@@ -10377,7 +10629,7 @@
       const meses = [2, 1, 0].map(k => {
         const ini = new Date(anio, mes - k, 1), fin = new Date(anio, mes - k + 1, 1);
         const r = resumenVentas(ventas.filter(v => v.fecha >= ini && v.fecha < fin));
-        const etiqueta = ini.toLocaleDateString('es-CO', { month: 'short', year: '2-digit' }).replace('.', '');
+        const etiqueta = ini.toLocaleDateString('es-CO', { month: 'short', year: '2-digit', timeZone: undefined }).replace('.', '');
         return { etiqueta: etiqueta.charAt(0).toUpperCase() + etiqueta.slice(1) + (k === 0 ? ' (actual)' : ''), ...r };
       });
       crearGrafica('dashChartMeses', {
@@ -10474,7 +10726,7 @@
 
       // ---------- Horas pico (90 días) ----------
       const horas = new Array(24).fill(0);
-      v90.forEach(v => { horas[v.fecha.getHours()]++; });
+      v90.forEach(v => { horas[(window.EPIC_ZONA ? EPIC_ZONA.hora(v.fecha) : v.fecha.getHours())]++; });   // 🕒 u191: la hora pico en la zona elegida
       const maxHora = Math.max(...horas);
       crearGrafica('dashChartHoras', {
         type: 'bar',
@@ -10612,7 +10864,7 @@
       });
 
       if (tab === 'productos') renderizarAdminProductos();
-      if (tab === 'reporte') cargarDashboardVentas(false);
+      if (tab === 'reporte') { cargarDashboardVentas(false); try { rv192Cargar(false); } catch (e) { /* 💹 u192 */ } }
       if (tab === 'categorias') renderizarAdminCategoriasColores();
       if (tab === 'luisa') { try { lzAnunciosCargar(); } catch (e) { /* nada */ } }
       if (tab === 'usuarios') { cargarUsuariosAdmin(); cargarRegaloRevendedor(); try { credSolAdminCargar(); } catch (e) { /* nada */ } try { credRep162Cargar(); } catch (e) { /* nada */ } }
@@ -11917,6 +12169,7 @@
         window.__entregaCopia = (!esNf && !Array.isArray(ex.partes) && lista.length > 1) ? { nombre: prodInfo.nombre, cuentas: cuentas || [], prime: !!acceso, garantia: prodInfo.tipoGarantia, acceso: acceso } : null;
         if (esNf) html += htmlGuiaNetflix(true);
         if (esNf) html += htmlAvisoNetflixDispositivo();
+        html += htmlGarantiaPerfil696(garantiaPerfilProd696(prodInfo));   // 🆔 696
         if (ex.combo && Array.isArray(ex.combo.cuentas) && ex.combo.cuentas.length) html += htmlEntregaCombo(ex.combo.cuentas, ex.combo.info || {}, fila);
         if (Array.isArray(ex.partes)) ex.partes.forEach(pt => { html += htmlEntregaCombo(pt.cuentas, pt.info || {}, fila, 'Incluido en tu combo'); });
         if (ex.bono && Array.isArray(ex.bono.cuentas) && ex.bono.cuentas.length) html += htmlEntregaCombo(ex.bono.cuentas, ex.bono.info || {}, fila, '👑 Regalo Dealer');
@@ -16741,7 +16994,7 @@
       try {
         if (!parseGarantia(t.garantia)) return '';
         if (!t.fechaCompra) return '';
-        const compra = new Date(t.fechaCompra).toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit' });
+        const compra = /^\d{4}-\d{2}-\d{2}$/.test(String(t.fechaCompra || '').trim()) ? String(t.fechaCompra).trim().split('-').reverse().slice(0, 2).join('/') : new Date(t.fechaCompra).toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit' });   // 🕒 u191: solo día, tal cual
         const reporte = new Date(t.creadoEl).getTime();
         const vence = t.garantiaVence ? new Date(t.garantiaVence).getTime() : venceGarantia(new Date(t.fechaCompra).getTime(), parseGarantia(t.garantia));
         const dentro = reporte <= vence;
@@ -17080,7 +17333,7 @@
               stockInfo = { invRef: invRef, privRef: privRef, todas: todas, privado: privDoc.exists || inventarioSeguroActivo() };
             }
             const datosC = {};
-            let identNueva = viejo;
+            let identNueva = viejo, vend190 = null;   // 🛒 u190
             if (resultado === 'reemplazo') {
               identNueva = emailDeLineaCuenta(lineaFinal);
               lineas[pos] = lineaFinal;
@@ -17091,6 +17344,10 @@
               if (infoSubida) info.push({ e: identNueva, s: infoSubida });
               datosC.cuentasInfo = info;
               cambios.cuentaNueva = identNueva; cambios.respuestaCuenta = lineaFinal;
+              if (identNueva && identNueva !== viejo && !exentaUnica(lineaFinal, c.productoNombre || '')) {   // 🛒 u190: el reemplazo queda VENDIDO (como en Mary); sin pisar un registro que ya exista
+                const vRef190 = db.collection('cuentas_vendidas').doc(idVendida(identNueva)); let ya190 = true; try { ya190 = (await tx.get(vRef190)).exists; } catch (err) { ya190 = true; }
+                if (!ya190) vend190 = { ref: vRef190, datos: Object.assign({ email: identNueva, fecha: ahora, ticketId: id, productoId: String((stockInfo ? stockElegido : '') || t.productoId || c.productoId || ''), por: quien }, stockInfo ? {} : { aMano: true }) };
+              }
             } else if (claveNueva) {
               const base = parseCredencialObj(lineas[pos]);
               lineas[pos] = (base.email || viejo) + ':' + claveNueva;
@@ -17101,6 +17358,7 @@
               cambios.garantiaReiniciada = true;
             }
             if (Object.keys(datosC).length) tx.update(cRef, datosC);
+            if (vend190) tx.set(vend190.ref, vend190.datos);   // 🛒 u190
             if (stockInfo) {
               if (stockInfo.privado) {
                 tx.set(stockInfo.privRef, { cuentas: stockInfo.todas }, { merge: true });
@@ -20101,7 +20359,30 @@
       try { if (currentUser) cambiarVista(esStaffSesion() ? 'admin' : 'tienda'); } catch (e) { /* nada */ }
     }
 
+    // 📺 u194 · 702: la marca del enlace es la de ESA pantalla (Disney+ ya no sale como «NETFLIX»)
+    function cpMarcaU194() { const el = document.getElementById('cpMarca'); if (!el) return; const dsn = /disney/i.test(String((cpInfo && cpInfo.plataforma) || ''));
+      if (dsn) { el.className = ''; el.innerHTML = '<span style="font-family:Georgia,\'Times New Roman\',serif;font-style:italic;font-weight:800;font-size:34px;letter-spacing:.5px;line-height:1.1;background:linear-gradient(90deg,#01D0E5,#5b8cff);-webkit-background-clip:text;background-clip:text;color:transparent">Disney+</span>'; }
+      else if (el.textContent !== 'NETFLIX' || el.className !== 'nf-wordmark text-3xl') { el.className = 'nf-wordmark text-3xl'; el.textContent = 'NETFLIX'; }
+      document.querySelectorAll('#vistaCodigoPublico [data-cpplat]').forEach(x => { x.textContent = dsn ? 'Disney+' : 'Netflix'; }); }
+    // 📺 u194 · 702: la pregunta ya está pintada con sus botones; si Mary dijo sigue702, se le pregunta callada (espera702, liviana) cada 8 s los primeros 2 min
+    //    y luego cada 30 s, hasta 6 min. Solo se repinta si llegó el NOMBRE del dispositivo y el cliente no ha contestado. Sin nombre, nada cambia en pantalla.
+    let esperas702 = {};   // u194 · 702
+    function espera702(clave, consultar, pintar) {
+      const id = (esperas702[clave] = (esperas702[clave] || 0) + 1), t0 = Date.now();
+      const vivo = () => esperas702[clave] === id, fin = () => { esperas702[clave] = id + 1; };
+      const otra = () => { const t = Date.now() - t0; if (t > 360000) return fin(); setTimeout(paso, t < 120000 ? 8000 : 30000); };
+      const paso = async () => { if (!vivo()) return;
+        let r = null; try { r = await consultar(); } catch (e) { r = null; } if (!vivo()) return;
+        if (!r || typeof r.ok !== 'boolean') return otra();   // sin conexión: otra vuelta callada (se corta a los 6 min)
+        const q = r.ok && r.p692 && r.p692.tipo === 'pregunta' && r.p692.texto ? r.p692 : null;
+        if (!q) return fin();   // Mary ya no tiene pregunta, dijo que no o llegó al límite: queda la pregunta de hoy pintada
+        if (q.dispositivo) { pintar(q); return fin(); }
+        if (q.sigue702) return otra(); return fin(); };
+      setTimeout(paso, 8000); }
+    function puedeCambiar702(box) { const d = box && box.querySelector ? box.querySelector('[data-p692]') : null; return !!d && !!d.querySelector('button'); }   // el cliente no ha contestado
+
     function pintarCodigoPublico(estado) {
+      cpMarcaU194();   // 📺 u194
       const c = document.getElementById('cpContenido');
       if (!c) return;
       const i = cpInfo;
@@ -20131,7 +20412,7 @@
 
     async function cargarCodigoPublico(token, pedir, cambio692) {
       if (cpCargando) return;
-      cpCargando = true;
+      cpCargando = true; esperas702.cp = (esperas702.cp || 0) + 1;   // 📺 u194: un pedido nuevo corta la espera anterior
       pintarCodigoPublico({ cargando: pedir ? 'Buscando tu código...' : 'Abriendo tu cuenta...' });
       try {
         const r = await llamarCodigoPublico(cambio692 === true ? { token: token, pedir: !!pedir, cambio692: true } : { token: token, pedir: !!pedir });   // 📺 u189
@@ -20143,6 +20424,8 @@
         }
         cpInfo = r.info || cpInfo;
         pintarCodigoPublico(pedir ? Object.assign({ resultados: Array.isArray(r.resultados) ? r.resultados : [] }, r.p692 && r.p692.texto ? { p692: r.p692 } : {}) : {});   // 📺 u189
+        if (pedir && r.p692 && r.p692.tipo === 'pregunta' && r.p692.sigue702) espera702('cp', () => llamarCodigoPublico({ token: token, pedir: true, espera702: true }),   // 📺 u194 · 702
+          (q) => { if (!cpCargando && puedeCambiar702(document.getElementById('cpContenido'))) pintarCodigoPublico({ resultados: [], p692: q }); });
       } catch (e) {
         pintarCodigoPublico({ error: e.message || 'No se pudo consultar.' });
       } finally { cpCargando = false; }
@@ -20674,7 +20957,8 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u189';
+    const VERSION_PAGINA = '2026-11-12u194';
+    try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
     (function () { try {
@@ -22176,7 +22460,7 @@
           <span class="shrink-0 w-12 h-12 rounded-2xl dealer-anillo p-[2px]"><span class="w-full h-full rounded-2xl bg-gray-950 flex items-center justify-center text-2xl">${niv.icono}</span></span>
           <div class="min-w-0 flex-grow"><p class="text-[10px] font-black tracking-[0.25em] dealer-texto">CUENTA DEALER</p><div class="flex items-center gap-2 mt-0.5"><span class="nivel-chip nivel-${niv.id}">${niv.icono} Dealer ${niv.nombre}</span><span class="text-[10px] text-amber-100/70">${progresoDealer.mes || 0} cuentas este mes</span></div></div>
         </div>
-        ${(() => { const h = new Date(); const fin = new Date(h.getFullYear(), h.getMonth() + 1, 1); const dias = Math.ceil((fin - h) / 86400000); return `<p class="mt-2 text-[10px] text-amber-100/60"><i class="fa-solid fa-rotate mr-1"></i>El nivel se reinicia el 1 de ${fin.toLocaleDateString('es-CO', { month: 'long' })} · faltan ${dias} ${dias === 1 ? 'día' : 'días'}</p>`; })()}
+        ${(() => { const h = new Date(); const fin = new Date(h.getFullYear(), h.getMonth() + 1, 1); const dias = Math.ceil((fin - h) / 86400000); return `<p class="mt-2 text-[10px] text-amber-100/60"><i class="fa-solid fa-rotate mr-1"></i>El nivel se reinicia el 1 de ${fin.toLocaleDateString('es-CO', { month: 'long', timeZone: undefined })} · faltan ${dias} ${dias === 1 ? 'día' : 'días'}</p>`; })()}
         <div class="mt-2"><div class="flex justify-between text-[10px] text-amber-100/80"><span>${niv.sig ? `Te faltan <b class="text-white">${falta}</b> para <b class="dealer-texto">Dealer ${niv.sig}</b>${multSig > multAct ? ` · <b class="text-white">regalos ×${multSig}</b>` : ''}` : `¡Nivel más alto! 👑 Tus regalos valen <b class="text-white">×${multAct}</b>`}</span><span>${pct}%</span></div><div class="mt-1 h-2 rounded-full bg-black/40 overflow-hidden"><div class="h-full rounded-full nivel-${niv.sig ? (niv.sig === 'Oro' ? 'oro' : 'plata') : 'oro'}" style="width:${pct}%"></div></div></div>
         ${lista.length && !window.__promosHoja ? `<p class="mt-3 text-[11px] font-black text-white">🎁 Tus promos de hoy</p><div class="mt-1.5 grid gap-1.5">${lista.slice(0, 6).map(x => { const N = x.compra || 10, lleva = (progresoDealer.hoy || {})[x.id] || 0, enCiclo = lleva % N, faltaP = N - enCiclo, ganados = Math.floor(lleva / N) * (x.regalo || 1) * multAct, tope = (x.maxDia || 1) * (x.regalo || 1) * multAct; const completo = ganados >= tope; return `<div class="px-3 py-2 rounded-xl bg-black/30 border ${completo ? 'border-emerald-400/50' : 'border-yellow-400/25'}"><div class="flex items-center justify-between gap-2"><span class="min-w-0 truncate text-xs font-bold text-white">${escaparHtml(nombreProd(x.id))}</span><span class="shrink-0 text-[11px] font-black dealer-texto">Compra ${N} → llévate ${(x.regalo || 1) * multAct}${x.regaloProductoId ? ' ' + escaparHtml(nombreProd(x.regaloProductoId)) : ''}${multAct > 1 ? ` <span class="nivel-chip nivel-${niv.id} !text-[9px] !py-0">×${multAct}</span>` : ''}</span></div><div class="mt-1.5 h-1.5 rounded-full bg-black/40 overflow-hidden"><div class="h-full ${completo ? 'bg-emerald-400' : 'nivel-oro'}" style="width:${completo ? 100 : Math.round(enCiclo / N * 100)}%"></div></div><div class="flex items-center justify-between gap-2 mt-1"><p class="text-[10px] ${completo ? 'text-emerald-300' : 'text-amber-100/80'}">${completo ? `✅ Ya ganaste ${ganados} hoy` : `Llevas ${enCiclo} de ${N} · <b class="text-white">¡te faltan ${faltaP}!</b>${ganados ? ` · ganados: ${ganados}` : ''}`}</p>${completo ? '' : `<button type="button" onclick="comprarPromoDealer('${escaparJsAttr(x.id)}', ${faltaP}, this)" class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-black text-black shadow-lg shadow-amber-500/30 active:scale-95 transition disabled:opacity-70" style="background:linear-gradient(135deg,#fde68a,#f59e0b)"><i class="fa-solid fa-bolt"></i> Comprar ${faltaP}</button>`}</div></div>`; }).join('')}</div><p class="text-[10px] text-amber-100/60 mt-2">Las compras del mismo día se suman · el regalo llega solo en tu compra</p>` : ''}
       </div>`;
@@ -22572,7 +22856,7 @@
         + kpi('Cuentas reemplazadas', reemp.length, descMonto ? 'descontado ' + formatoCOP(descMonto) : 'sin descuentos', 'text-red-300');
       // por mes (6)
       const h = new Date(), meses = [];
-      for (let k = 5; k >= 0; k--) { const d = new Date(h.getFullYear(), h.getMonth() - k, 1), f = new Date(h.getFullYear(), h.getMonth() - k + 1, 1); meses.push({ et: d.toLocaleDateString('es-CO', { month: 'short' }), n: (ticketsCuentas || []).filter(t => String(t.creadoEl) >= d.toISOString() && String(t.creadoEl) < f.toISOString()).length }); }
+      for (let k = 5; k >= 0; k--) { const d = new Date(h.getFullYear(), h.getMonth() - k, 1), f = new Date(h.getFullYear(), h.getMonth() - k + 1, 1); meses.push({ et: d.toLocaleDateString('es-CO', { month: 'short', timeZone: undefined }), n: (ticketsCuentas || []).filter(t => String(t.creadoEl) >= d.toISOString() && String(t.creadoEl) < f.toISOString()).length }); }
       const mx = Math.max(1, ...meses.map(m => m.n));
       document.getElementById('itMeses').innerHTML = meses.map((m, i) => `<div class="flex-1 flex flex-col items-center justify-end h-full"><span class="text-[10px] font-black text-white mb-1">${m.n}</span><div class="w-full rounded-t-lg ${i === 5 ? 'bg-amber-400' : 'bg-amber-500/40'}" style="height:${Math.max(4, Math.round(m.n / mx * 100))}%"></div><span class="text-[10px] text-gray-400 mt-1 capitalize">${m.et.replace('.', '')}</span></div>`).join('');
       // proveedores
@@ -22825,6 +23109,10 @@
     }
     function cerrarAvisoCredito(irTienda) { const m = document.getElementById('modalAvisoCredito'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } if (irTienda) cambiarVista('tienda'); }
 
+    // 🆔 696 (19-dic, Alex): el nombre y el PIN del perfil no se cambian (textos aprobados tal cual). Solo pantallas: «completa» no.
+    function garantiaPerfil696(nombre) { const n = String(nombre || ''); if (/completa/i.test(n)) return ''; return /disney/i.test(n) ? '⚠️ No cambies el nombre ni el PIN de tu perfil: si lo haces, pierdes la garantía.' : /netflix/i.test(n) ? 'Recuerda: el nombre y el PIN de tu perfil no se cambian; si lo haces, pierdes la garantía 🙏' : ''; }
+    function garantiaPerfilProd696(p) { if (!p) return ''; return garantiaPerfil696([p.nombre, p.productoNombre].filter(Boolean).join(' ') || (esProductoNetflix(p) ? 'Netflix' : '')); }
+    function htmlGarantiaPerfil696(t) { return t ? `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-400/30"><i class="fa-solid fa-user-lock text-rose-300 text-[12px] mt-0.5"></i><p class="text-[10.5px] leading-snug text-rose-100/90">${escaparHtml(t)}</p></div>` : ''; }
     // Advertencia de Netflix: una pantalla es para un solo dispositivo
     function htmlAvisoNetflixDispositivo() {
       return `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30"><i class="fa-solid fa-mobile-screen-button text-amber-300 text-[12px] mt-0.5"></i><p class="text-[10.5px] leading-snug text-amber-100/90"><b class="text-amber-200">Uso exclusivo en 1 dispositivo.</b> Si el perfil se usa en más de un dispositivo a la vez, se puede perder el acceso.</p></div>`;
@@ -22848,7 +23136,7 @@
     // ==================== PROMOS POR PERFIL ====================
     function perfilPromoMio() { if (esStaffSesion() || (esProveedorSesion() && !userProveedorVende)) return ''; return userTipoCuenta === 'revendedor' ? 'dealer' : (userTipoCuenta === 'normal' ? 'normal' : 'cliente'); }
     function promoVencida(pr) { return !!(pr && pr.vence && Date.parse(pr.vence) < Date.now()); }
-    function textoVencePromo(pr) { if (!pr || !pr.vence) return ''; const d = new Date(pr.vence); return `hasta el ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} a las ${d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}`; }
+    function textoVencePromo(pr) { if (!pr || !pr.vence) return ''; const d = new Date(pr.vence); const zV = (window.EPIC_ZONA && EPIC_ZONA.partes(d)) || { d: d.getDate(), m: d.getMonth() + 1 }; return `hasta el ${String(zV.d).padStart(2, '0')}/${String(zV.m).padStart(2, '0')} a las ${d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}`; }   // 🕒 u191
     function aplicaPromo(pr, perfil) { if (promoVencida(pr)) return false; const a = Array.isArray(pr.aplicaA) && pr.aplicaA.length ? pr.aplicaA : ['dealer']; return a.indexOf(perfil) !== -1; }
     // Promo que aplica a este cliente en este producto (cualquier perfil)
     function promoParaMi(id) {
@@ -27182,7 +27470,7 @@
       const mes = Number((progresoDealer || {}).mes) || 0, nv = nivelDealerDe(mes), mu = multiplicadoresDealer() || {};
       const sigId = nv.sig === 'Plata' ? 'plata' : (nv.sig === 'Oro' ? 'oro' : ''), falta = Math.max(0, nv.meta - mes);
       const pct = nv.sig ? Math.min(100, Math.round(((mes - nv.desde) / Math.max(1, nv.meta - nv.desde)) * 100)) : 100;
-      const ahora = new Date(), nombreMes = ahora.toLocaleDateString('es-CO', { month: 'long' }), reinicio = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+      const ahora = new Date(), nombreMes = ahora.toLocaleDateString('es-CO', { month: 'long' }), reinicio = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: undefined });
       const multSig = sigId ? (Number(mu[sigId]) || 1) : 0;
       return `<div class="p-3 rounded-2xl border border-yellow-400/40" style="background:linear-gradient(135deg,rgba(247,215,116,.12),rgba(17,24,39,.6))">
         <div class="flex items-center gap-3"><span class="w-11 h-11 rounded-full flex items-center justify-center text-xl shrink-0" style="background:rgba(247,215,116,.15)">${nv.icono}</span>
@@ -27218,7 +27506,7 @@
           // 2 bloques: lo entregado al comprar y TODO lo que llegó después sobre pedido (junto, para copiarlo de una vez)
           const lineasT = [], bloques = []; cs.slice().sort((a2, b2) => String(a2.fecha).localeCompare(String(b2.fecha))).forEach((x, n) => { const ls = String(x.credenciales || '').split('\n').map(l => l.trim()).filter(Boolean); if (!ls.length) return; const tipo = esPedido && n === 0 && cs.length > 1 ? 'ya' : 'sp'; let bq = bloques.find(b0 => b0.tipo === tipo); if (!bq) { bq = { tipo: tipo, f: x.fecha, ls: [], desde: lineasT.length }; bloques.push(bq); } bq.f = x.fecha; ls.forEach(l => { bq.ls.push(l); lineasT.push(l); }); });
           // cada entrega con su botón "Copiar estas" (así copia solo lo nuevo), y arriba "Copiar todas"
-          const hora = f => { const d = new Date(f); return isNaN(d) ? '' : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }); };
+          const hora = f => { const d = new Date(f); if (isNaN(d)) return ''; const zV = (window.EPIC_ZONA && EPIC_ZONA.partes(d)) || { d: d.getDate(), m: d.getMonth() + 1 }; return String(zV.d).padStart(2, '0') + '/' + String(zV.m).padStart(2, '0') + ' ' + d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }); };   // 🕒 u191
           const listaUna = `<div class="mx-1 p-2.5 rounded-xl bg-gray-950/70 border border-gray-800"><p class="text-[11px] font-black text-emerald-300 mb-1.5">📋 ${esPedido ? 'Tu pedido' : 'Tus cuentas'} · ${lineasT.length} ${lineasT.length === 1 ? 'cuenta' : 'cuentas'}</p>${bloques.map((bq, n) => `<div class="${n ? 'mt-2 pt-2 border-t border-gray-800' : ''}">${bloques.length > 1 ? `<div class="flex items-center justify-between gap-2 mb-1"><span class="text-[10px] font-bold ${bq.tipo === 'sp' ? 'text-amber-300' : 'text-gray-400'}">${bq.tipo === 'ya' ? '⚡ Entregadas al comprar' : '🆕 Nuevas · llegaron sobre pedido'} · ${bq.ls.length} · ${bq.tipo === 'sp' ? 'la última ' : ''}${hora(bq.f)}</span><button type="button" onclick="copiarTexto(decodeURIComponent('${encodeURIComponent(bq.ls.join('\n'))}'), '${bq.ls.length === 1 ? 'Cuenta copiada' : bq.ls.length + ' cuentas copiadas'}')" class="px-2 py-0.5 rounded-lg bg-gray-800 border border-gray-700 text-emerald-300 text-[10px] font-bold"><i class="fa-solid fa-copy mr-1"></i>Copiar ${bq.ls.length === 1 ? 'esta' : 'estas ' + bq.ls.length}</button></div>` : ''}<div class="font-mono text-[11px] text-gray-200 leading-relaxed break-all">${bq.ls.map((l, j) => `<div>${bq.tipo === 'sp' && bloques.length > 1 ? '<span class="inline-block mr-1 px-1 rounded bg-emerald-500 text-black text-[9px] font-black font-sans align-middle">NEW</span>' : ''}${bq.desde + j + 1}. ${escaparHtml(l)}</div>`).join('')}</div></div>`).join('')}</div>`;
           out += `<details data-prod="${escaparHtml(c.productoNombre || 'Otros')}" class="grupo-compras rounded-2xl bg-gray-900 border border-gray-800 overflow-hidden"${esPedido ? ' open' : ''}>
             <summary class="list-none cursor-pointer p-3 flex items-center gap-3">
@@ -29896,11 +30184,11 @@ async function pintarPanelWa() {
     const fechaStrWa = d => obtenerFechaLocalStr(d);
     function rangoInformeWa() {
       const r = new Date(infWa.ref); r.setHours(12, 0, 0, 0);
-      if (infWa.per === 'dia') return { desde: fechaStrWa(r), hasta: fechaStrWa(r), titulo: r.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }) };
+      if (infWa.per === 'dia') return { desde: fechaStrWa(r), hasta: fechaStrWa(r), titulo: r.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: undefined }) };
       if (infWa.per === 'semana') { const l = new Date(r); l.setDate(r.getDate() - ((r.getDay() + 6) % 7)); const d = new Date(l); d.setDate(l.getDate() + 6);
-        return { desde: fechaStrWa(l), hasta: fechaStrWa(d), titulo: 'Semana del ' + l.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) + ' al ' + d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) }; }
+        return { desde: fechaStrWa(l), hasta: fechaStrWa(d), titulo: 'Semana del ' + l.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: undefined }) + ' al ' + d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: undefined }) }; }
       const a = new Date(r.getFullYear(), r.getMonth(), 1, 12), b = new Date(r.getFullYear(), r.getMonth() + 1, 0, 12);
-      return { desde: fechaStrWa(a), hasta: fechaStrWa(b), titulo: a.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }) };
+      return { desde: fechaStrWa(a), hasta: fechaStrWa(b), titulo: a.toLocaleDateString('es-CO', { month: 'long', year: 'numeric', timeZone: undefined }) };
     }
     function cambiarPeriodoInformeWa(per) { infWa.per = per; infWa.ref = new Date(); cargarInformeWa(); }
     function moverInformeWa(d) { const r = new Date(infWa.ref); if (infWa.per === 'dia') r.setDate(r.getDate() + d); else if (infWa.per === 'semana') r.setDate(r.getDate() + 7 * d); else r.setMonth(r.getMonth() + d); if (r > new Date()) return; infWa.ref = r; cargarInformeWa(); }
@@ -30024,7 +30312,7 @@ async function pintarPanelWa() {
         'Escribe el correo de tu cuenta (cópialo desde aquí).',
         'Elige "Usar un código de inicio de sesión" en lugar de poner contraseña.',
         'Pide el código con el botón "Mis cuentas" (el del televisor, arriba en la tienda). Si no te llega, crea un ticket con el botón "Reportar" en Mis Cuentas.',
-        'Escribe el código y entra a tu perfil. No cambies el correo, la contraseña ni el PIN.'
+        'Escribe el código y entra a tu perfil. No cambies el correo, la contraseña, el PIN ni el nombre del perfil.'
       ];
     }
 
@@ -30361,6 +30649,8 @@ async function pintarPanelWa() {
     function formatearFechaHoraCorta(d) {
       if (!d || isNaN(d.getTime())) return 'N/A';
       const p = n => String(n).padStart(2, '0');
+      const z = window.EPIC_ZONA && EPIC_ZONA.partes(d);   // 🕒 u191: en la zona elegida
+      if (z) return `${p(z.d)}/${p(z.m)}/${z.y}, ${p(z.h)}:${p(z.mi)}`;
       return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
     }
 
@@ -30822,12 +31112,14 @@ async function pintarPanelWa() {
           let fechaLegible = 'N/A';
           if (c.fecha) {
             const dObj = new Date(c.fecha);
-            if (!isNaN(dObj.getTime())) {
-              const dia = String(dObj.getDate()).padStart(2, '0');
-              const mes = String(dObj.getMonth() + 1).padStart(2, '0');
-              const anio = dObj.getFullYear();
-              const hora = String(dObj.getHours()).padStart(2, '0');
-              const min = String(dObj.getMinutes()).padStart(2, '0');
+            if (/^\d{4}-\d{2}-\d{2}$/.test(String(c.fecha).trim())) { const sd = String(c.fecha).trim().split('-'); fechaLegible = sd[2] + '/' + sd[1] + '/' + sd[0]; }   // 🕒 u191: fecha de solo día, tal cual
+            else if (!isNaN(dObj.getTime())) {
+              const zV = (window.EPIC_ZONA && EPIC_ZONA.partes(dObj)) || { d: dObj.getDate(), m: dObj.getMonth() + 1, y: dObj.getFullYear(), h: dObj.getHours(), mi: dObj.getMinutes() };   // 🕒 u191
+              const dia = String(zV.d).padStart(2, '0');
+              const mes = String(zV.m).padStart(2, '0');
+              const anio = zV.y;
+              const hora = String(zV.h).padStart(2, '0');
+              const min = String(zV.mi).padStart(2, '0');
               fechaLegible = `${dia}/${mes}/${anio}, ${hora}:${min}`;
             }
           }
@@ -32832,7 +33124,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
             ? `<div class="grid grid-cols-2 gap-2 mt-3">${botonOtp}${botonRenovar}</div>${vencida ? '' : `<button type="button" onclick="abrirEnlaceCodigo('${id}')" class="mt-2 w-full py-2 rounded-xl ${dsnC ? 'bg-blue-950 hover:bg-blue-900 border border-blue-800' : 'bg-gray-800 hover:bg-gray-700 border border-gray-700'} text-gray-200 font-bold text-[11px] flex items-center justify-center gap-1.5"><i class="fa-solid fa-link ${dsnC ? 'text-sky-400' : 'text-red-400'}"></i> Enlace para ver el código (compártelo con quien ve)</button>`}`
             : `<div class="mt-3">${botonRenovar}</div>`}
           <div id="resNf_${ambito}_${id}" class="mt-3"></div>
-        ${esNetflixNf(a) ? htmlAvisoNetflixDispositivo() : ''}${htmlDealerEnAlquiler(a)}</div>`;
+        ${esNetflixNf(a) ? htmlAvisoNetflixDispositivo() : ''}${a && a.tipo === 'compartida' ? htmlGarantiaPerfil696(garantiaPerfil696(plataformaNf(a))) : ''}${htmlDealerEnAlquiler(a)}</div>`;
     }
 
     // ==================== CUENTAS COMPARTIDAS, "NO RENOVÓ" Y NETFLIX EN LA TIENDA ====================
@@ -32909,7 +33201,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
         });
         const cambios = {
           estado: 'sin_asignar', clienteNombre: '', clienteWhatsapp: '', clienteUid: '', clienteEmail: '',
-          fechaInicio: '', proximoPago: '', avisoVencido: '', actualizadoEl: ahora
+          fechaInicio: '', proximoPago: '', avisoVencido: '', actualizadoEl: ahora,
+          ...nf699Limpia()   // u193: el perfil libre no hereda la marca (noRenovarCuenta no se toca)
         };
         if (compartida) Object.assign(cambios, { pin: nuevoPin, pinPendiente: !pinDelRobot, limpiezaPendiente: false });
         else cambios.limpiezaPendiente = true;
@@ -33137,6 +33430,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     }
 
     async function pedirCodigoNetflix(id, ambito, cambio692) {
+      esperas702['nf_' + ambito + '_' + id] = (esperas702['nf_' + ambito + '_' + id] || 0) + 1;   // 📺 u194: corta la espera anterior
       const btn = document.getElementById(`btnOtpNf_${ambito}_${id}`);
       const original = btn ? btn.innerHTML : '';
       if (btn) { btn.disabled = true; btn.innerHTML = SPINNER_NF + ' Buscando...'; }
@@ -33160,6 +33454,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
             const box692 = document.getElementById(`resNf_${ambito}_${id}`);
             if ((r.resultados || []).length) pintarOtpNetflix(ambito, id); else if (box692) box692.innerHTML = '';
             if (box692) box692.innerHTML = p692Html(r.p692, `pedirCodigoNetflix('${escaparJsAttr(id)}','${escaparJsAttr(ambito)}',true)`) + box692.innerHTML;
+            if (r.p692.tipo === 'pregunta' && r.p692.sigue702) espera702('nf_' + ambito + '_' + id, () => llamarBackend('otp', { id: id, espera702: true }),   // 📺 u194 · 702
+              (q) => { const b = document.getElementById(`resNf_${ambito}_${id}`); if (b && puedeCambiar702(b)) b.innerHTML = p692Html(q, `pedirCodigoNetflix('${escaparJsAttr(id)}','${escaparJsAttr(ambito)}',true)`); });
           } else pintarOtpNetflix(ambito, id);
         }
       } catch (e) {
@@ -33545,6 +33841,10 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     }
 
     // ---------- «No renovar»: por perfil o por cuenta entera ----------
+    // u193 · quitar no renovar: interruptor secretos/mary.v699 (false = apagado; sin campo o sin poder leer = encendido). Caché de 5 min; se actualiza solo.
+    let nf699Off = false, nf699T = 0;
+    function nf699On() { try { if (Date.now() - nf699T > 300000) { nf699T = Date.now(); db.collection('secretos').doc('mary').get().then(m => { nf699Off = !!(m.exists && m.data().v699 === false); }).catch(() => {}); } } catch (e) { /* sigue */ } return !nf699Off; }
+    function nf699Limpia() { return nf699On() ? { noRenovar: false, noRenovarEl: '' } : {}; }
     async function toggleNoRenovarPerfilNf(id) {
       const a = netflixCuentasAdmin.find(x => x.id === id); if (!a) return;
       const poner = a.noRenovar !== true;
@@ -33570,7 +33870,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       let accion = '';
       if (!asignada) accion = `<button onclick="event.stopPropagation();abrirModalNetflixCuenta('${id}', true)" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-500 text-white">Asignar</button>`;
       else if (e.clave === 'vencida' && !nfFechaRara(a)) accion = `<button onclick="event.stopPropagation();noRenovoNetflix('${id}')" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-500 text-white">${noR ? 'Liberar' : 'No renovó'}</button>`;
-      const btnNoR = asignada ? `<button onclick="event.stopPropagation();toggleNoRenovarPerfilNf('${id}')" title="${a.noRenovar === true ? 'Permitir renovar este perfil' : 'No renovar este perfil'}" class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-[11px] border transition ${a.noRenovar === true ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-gray-800 text-gray-500 border-gray-700 hover:text-amber-300'}"><i class="fa-solid fa-ban"></i></button>` : '';
+      const btnNoR = (asignada || (a.noRenovar === true && nf699On()) /* u193 · quitar no renovar */) ? `<button onclick="event.stopPropagation();toggleNoRenovarPerfilNf('${id}')" title="${a.noRenovar === true ? 'Permitir renovar este perfil' : 'No renovar este perfil'}" class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-[11px] border transition ${a.noRenovar === true ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-gray-800 text-gray-500 border-gray-700 hover:text-amber-300'}"><i class="fa-solid fa-ban"></i></button>` : '';
       return `<div onclick="abrirGestionNetflix('${id}')" role="button" tabindex="0" class="cursor-pointer flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-800/60 border-t border-gray-800 transition">
         <div class="relative shrink-0 w-8 h-8 rounded-lg bg-gray-800 border border-gray-700 flex items-center justify-center text-xs font-black text-gray-200">${pos}<span class="absolute -right-1 -bottom-1 w-3 h-3 rounded-full border-2 border-gray-900 ${nfPuntoColor(a)}"></span></div>
         <div class="min-w-0 flex-grow">
@@ -34963,6 +35263,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       if (a.limpiezaPendiente === true && a.tipo !== 'compartida' && esNetflixNf(a)) botones += btn(gris, `abrirRestablecerNetflix('${escaparJsAttr(a.correo)}')`, 'fa-arrow-up-right-from-square', 'Restablecer clave');
       if (puedeEscribirWhatsappNf(a)) botones += `<button onclick="escribirWhatsappNf('${id}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>`;
       if (tieneRobotNf(a)) botones += btn('bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 border border-violet-500/40', `abrirRobotNetflix('${id}')`, 'fa-robot', 'Robot');
+      if (a.estado !== 'asignado' && a.noRenovar === true && nf699On()) botones += btn('bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40', `toggleNoRenovarPerfilNf('${id}')`, 'fa-ban', 'Quitar no renovar');   // u193 · quitar no renovar (perfil libre con la marca)
       if (a.estado === 'asignado') botones += btn(a.noRenovar === true ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40' : 'bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700', `toggleNoRenovarPerfilNf('${id}')`, 'fa-ban', a.noRenovar === true ? 'Permitir renovar' : 'No renovar');   // ⛔ el cliente no podrá pagar la renovación   // 🤖 nombres, PIN y sacar dispositivos en Netflix
       botones += btn(gris, `abrirModalNetflixCuenta('${id}')`, 'fa-pen', 'Editar');
       botones += btn(gris, `verHistorialNetflix('${id}')`, 'fa-clock-rotate-left', 'Historial');
@@ -35373,11 +35674,13 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
           noVentaAuto: false, estado: 'asignado', clienteNombre: cliente, clienteWhatsapp: wa,
           fechaInicio: inicio, proximoPago: proximo, limpiezaPendiente: false
         });
+        if (!(previa && previa.estado === 'asignado')) Object.assign(datos, nf699Limpia());   // u193: perfil que se asigna de nuevo = sin la marca vieja
       } else {
         Object.assign(datos, {
           estado: 'sin_asignar', clienteNombre: '', clienteWhatsapp: '', clienteUid: '', clienteEmail: '',
           fechaInicio: '', proximoPago: ''
         });
+        if (previa && previa.estado === 'asignado') Object.assign(datos, nf699Limpia());   // u193: al liberarlo se borra la marca (un libre con marca puesta a mano se respeta)
       }
 
       const btn = document.getElementById('btnGuardarNetflixCuenta');
@@ -35586,7 +35889,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
         });
         lote.set(db.collection('alquileres').doc(id), {
           estado: 'sin_asignar', clienteNombre: '', clienteWhatsapp: '', clienteUid: '', clienteEmail: '',
-          fechaInicio: '', proximoPago: '', avisoVencido: '', limpiezaPendiente: true, actualizadoEl: ahora
+          fechaInicio: '', proximoPago: '', avisoVencido: '', limpiezaPendiente: true, actualizadoEl: ahora,
+          ...nf699Limpia()   // u193
         }, { merge: true });
         await lote.commit();
         delete netflixResultadosOtp['a_' + id];
