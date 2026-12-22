@@ -5595,7 +5595,7 @@
         <ol class="mt-5 space-y-2 text-[12px] text-gray-300">
           <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">1</span><span>En <span data-cpplat>Netflix</span> pide el código ("Usar un código de inicio de sesión" o "Enviar código").</span></li>
           <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">2</span>Espera unos 30 segundos y toca <b class="text-white">Ver código</b> aquí.</li>
-          <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">3</span><span>Escribe el código en <span data-cpplat>Netflix</span>. No cambies el correo, la contraseña, el PIN ni el nombre del perfil.</span></li>
+          <li class="flex gap-2.5"><span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">3</span><span>Escribe el código en <span data-cpplat>Netflix</span>. No cambies el correo, la contraseña, el PIN ni el nombre del perfil: si lo haces, pierdes la garantía.</span></li>
         </ol>
         <p class="mt-5 text-[11px] text-gray-500 text-center leading-relaxed"><i class="fa-solid fa-lock mr-1"></i>Este enlace es personal: no lo compartas. Cambia cada vez que se renueva el mes.</p>
         <div class="mt-4 text-center"><button type="button" onclick="cerrarVistaCodigoPublico()" class="text-[11px] text-gray-400 underline">Ir a Epic Channels</button></div>
@@ -20957,7 +20957,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u194';
+    const VERSION_PAGINA = '2026-11-12u196';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
@@ -23114,6 +23114,20 @@
     function garantiaPerfilProd696(p) { if (!p) return ''; return garantiaPerfil696([p.nombre, p.productoNombre].filter(Boolean).join(' ') || (esProductoNetflix(p) ? 'Netflix' : '')); }
     function htmlGarantiaPerfil696(t) { return t ? `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-400/30"><i class="fa-solid fa-user-lock text-rose-300 text-[12px] mt-0.5"></i><p class="text-[10.5px] leading-snug text-rose-100/90">${escaparHtml(t)}</p></div>` : ''; }
     // Advertencia de Netflix: una pantalla es para un solo dispositivo
+    // 📺 714: el dispositivo registrado de ESA pantalla (alquileres/<id>.disp714, de la Mary 714). Solo el del cliente y el perfil de hoy; nunca otros perfiles.
+    function htmlDispositivo714(a, vencida) {
+      try {
+        if (!a || a.tipo !== 'compartida' || vencida || !(esNetflixNf(a) || esDisneyNf(a))) return '';
+        const x = a.disp714 && typeof a.disp714 === 'object' ? a.disp714 : null;
+        const mio = !!x && String(x.uid || '') === String(a.clienteUid || '') && String(x.perfil || '').trim() === String(a.perfil || '').trim() && String(x.d || '').trim() !== '';
+        let desde = '';
+        if (mio) { const ms = Number(x.desde) || Number(x.leido) || 0; if (ms > 0) { try { desde = (window.EPIC_ZONA ? EPIC_ZONA.formatear(new Date(ms), { day: 'numeric', month: 'short' }) : new Date(ms).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })).replace(/\./g, '').replace(/\s+de\s+|\s+/g, '-'); } catch (e) { desde = ''; } } }
+        const cuerpo = mio
+          ? `Dispositivo registrado: <b class="text-white">${escaparHtml(String(x.d).trim().slice(0, 60))}</b>${desde ? ` <span class="text-teal-200/70">· desde ${escaparHtml(desde)}</span>` : ''}`
+          : `Dispositivo registrado: <b class="text-white">Aún sin registrar</b> <span class="text-teal-200/70">· se registra al entrar con tu código</span>`;
+        return `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-teal-500/10 border border-teal-400/30" data-disp714="${mio ? '1' : '0'}"><span class="text-[13px] leading-none mt-px">📺</span><div class="min-w-0"><p class="text-[11px] leading-snug text-teal-50 break-words">${cuerpo}</p><p class="text-[10px] leading-snug text-teal-200/70 mt-0.5">1 pantalla = 1 dispositivo.${mio ? ' Este es el tuyo.' : ''}</p></div></div>`;
+      } catch (e) { return ''; }
+    }
     function htmlAvisoNetflixDispositivo() {
       return `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30"><i class="fa-solid fa-mobile-screen-button text-amber-300 text-[12px] mt-0.5"></i><p class="text-[10.5px] leading-snug text-amber-100/90"><b class="text-amber-200">Uso exclusivo en 1 dispositivo.</b> Si el perfil se usa en más de un dispositivo a la vez, se puede perder el acceso.</p></div>`;
     }
@@ -33113,6 +33127,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
           </div>
           <p class="font-mono text-xs text-white mt-2 break-all select-all">${escaparHtml(a.correo)}</p>
           ${a.tipo === 'compartida' ? `<div class="mt-2 p-2.5 bg-sky-500/10 border border-sky-500/30 rounded-lg text-[11px] text-sky-200"><i class="fa-solid fa-user-group mr-1"></i> Cuenta compartida · Tu perfil: <b>${escaparHtml(a.perfil || '—')}</b>${(!vencida && a.pin) ? ` · PIN: <b class="font-mono tracking-widest text-white">${escaparHtml(a.pin)}</b>` : ''}</div>` : ''}
+          ${htmlDispositivo714(a, vencida)}
           <div class="flex items-baseline gap-2 mt-2">
             <span class="text-2xl font-black text-white">${grande}</span>
             <span class="text-xs text-gray-400">${leyenda}</span>
