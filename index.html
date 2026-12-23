@@ -15791,10 +15791,91 @@
         <label class="inline-flex items-center gap-1.5 text-[11px] text-gray-200 mb-1.5"><input type="checkbox" id="paTodosProd" ${cfg.todosProd ? 'checked' : ''} class="accent-emerald-500"> Todos los productos</label>
         <div class="max-h-40 overflow-y-auto">${prods.map(p => chip('prod', p.docId, p.nombre, !!(cfg.productos || {})[p.docId])).join('')}</div>
         <label class="flex items-center justify-between gap-3 mt-2 text-[12px] text-white font-bold">Máximo por lote <span class="flex items-center gap-1.5"><input type="number" id="paMax" min="0" value="${parseInt(cfg.maxLote, 10) >= 0 ? parseInt(cfg.maxLote, 10) : 50}" class="w-20 bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 text-sm text-white text-right"><span class="text-[10px] text-gray-400 font-normal">0 = sin límite</span></span></label>
-        <p class="text-[10px] text-gray-500 mt-1.5">💰 Costo: el último que le aprobaste a ese proveedor en ese producto. Si nunca le has aprobado ese producto, el lote queda para ti. Los lotes de pedidos ya pagados usan el precio del pedido.</p>
+        <p class="text-[10px] text-gray-500 mt-1.5">💰 Costo: el último que le aprobaste a ese proveedor en ese producto (cámbialo abajo en «💲 Pago por cuenta»). Si nunca le has aprobado ese producto, el lote queda para ti. Los lotes de pedidos ya pagados usan el precio del pedido.</p>
         <button type="button" onclick="guardarProvAuto()" class="mt-2.5 w-full py-2.5 rounded-xl bg-emerald-500 text-black font-black text-sm">Guardar</button>
         ${cfg.activo && quedan.length ? `<div class="mt-2.5 p-2 rounded-xl bg-amber-500/10 border border-amber-500/30"><p class="text-[11px] font-bold text-amber-200">Quedan para ti (${quedan.length}):</p>${quedan.slice(0, 6).map(x => `<p class="text-[10px] text-amber-100/80">• ${escaparHtml(x.l.proveedorNombre || '')} · ${x.l.cantidad} ${escaparHtml(x.l.productoNombre || '')} → ${escaparHtml(x.m.motivo)}</p>`).join('')}</div>` : ''}`;
+      try { pintarPagoProv200(c); } catch (e) { console.warn(e); }   /* 💲 u200 */
     }
+    // 💲 u200 INICIO · Pago por cuenta de cada proveedor (orden de Alex 23-dic). Lo vigente = el lote aprobado más nuevo de ese proveedor y
+    //    producto (es lo que usa la aprobación automática). Cambiar = un lote ancla de 0 cuentas con el valor nuevo (no recalcula nada).
+    function pagoProvFilas200() {
+      const g = {};
+      (lotesProveedores || []).forEach(l => {
+        if (l.estado !== 'aprobado' || !l.proveedorUid || !l.productoId) return;
+        if (l.costoUnitario === undefined || l.costoUnitario === null || l.costoUnitario === '') return;
+        if (l.esAbono && !l.esAnclaCosto) return;
+        const k = l.proveedorUid + '|' + l.productoId;
+        (g[k] = g[k] || { uid: l.proveedorUid, prod: l.productoId, nombre: '', prodNombre: '', lotes: [], debe: 0 }).lotes.push(l);
+        if (!g[k].nombre && l.proveedorNombre) g[k].nombre = l.proveedorNombre;
+        if (!l.esAnclaCosto && !g[k].prodNombre && l.productoNombre) g[k].prodNombre = l.productoNombre;
+        if (!l.pagado) g[k].debe += Number(l.monto) || 0;
+      });
+      return Object.values(g).map(x => {
+        x.lotes.sort((a, b) => String(b.aprobadoEl || '').localeCompare(String(a.aprobadoEl || '')));
+        const ult = x.lotes[0]; x.valor = Math.round(Number(ult.costoUnitario)) || 0; x.desde = ult.aprobadoEl || ''; x.por = '';
+        for (const l of x.lotes) {
+          if (Math.round(Number(l.costoUnitario)) !== x.valor) break;
+          x.desde = l.aprobadoEl || x.desde;
+          if (l.esAnclaCosto) { x.por = l.aprobadoPor || ''; break; }
+        }
+        x.cambios = x.lotes.filter(l => l.esAnclaCosto).slice(0, 3);
+        const p = (typeof catalogoUnificado !== 'undefined' ? catalogoUnificado : []).find(p => p.docId === x.prod);
+        x.prodNombre = (p && p.nombre) || x.prodNombre || x.prod;
+        x.nombre = x.nombre || x.uid;
+        return x;
+      }).sort((a, b) => (a.nombre + a.prodNombre).localeCompare(b.nombre + b.prodNombre, 'es'));
+    }
+    function fechaCol200(iso) { if (!iso) return '—'; try { return new Date(iso).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { return String(iso).slice(0, 16); } }
+    let pp200Borrador = {}, pp200Foco = '';
+    function pintarPagoProv200(c) {
+      if (!c || !esAdminSesionActual()) return;
+      const filas = pagoProvFilas200();
+      const caja = document.createElement('div'); caja.id = 'pagoProv200'; caja.className = 'mt-4 pt-3 border-t border-gray-800';
+      caja.innerHTML = `<p class="text-sm font-black text-white">💲 Pago por cuenta</p>
+        <p class="text-[11px] text-gray-400 mb-2">Lo que se le paga al proveedor por cada cuenta que se apruebe <b class="text-gray-200">desde el cambio</b> (también en la autorización automática). Puedes subirlo o bajarlo cuantas veces quieras. Lo ya aprobado no cambia: cada lote guarda su precio.</p>
+        ${filas.length ? filas.map((x, i) => `<div class="p-2.5 mb-2 rounded-xl bg-gray-800/60 border border-gray-700" data-pp200="${escaparHtml(x.uid + '|' + x.prod)}">
+          <div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-[12px] font-bold text-white truncate">${escaparHtml(x.nombre)} · <span class="font-normal text-gray-300">${escaparHtml(x.prodNombre)}</span></p>
+          <p class="text-[10px] text-gray-400">Rige desde ${escaparHtml(fechaCol200(x.desde))}${x.por ? ' · cambiado por ' + escaparHtml(x.por) : ''}${x.debe ? ' · por pagar ' + formatoCOP(x.debe) : ''}</p></div>
+          <p class="shrink-0 text-right"><span class="block text-base font-black text-emerald-300">${formatoCOP(x.valor)}</span><span class="block text-[10px] text-gray-400">por cuenta</span></p></div>
+          <div class="mt-2 flex items-center gap-2"><input type="number" id="pp200_${i}" min="0" step="50" inputmode="numeric" placeholder="Nuevo valor" oninput="pagoProv200Tecleo(this)" onfocus="pp200Foco = this.closest('[data-pp200]').getAttribute('data-pp200')" onblur="const el = this; setTimeout(() => { if (el.isConnected && document.activeElement !== el) pp200Foco = ''; }, 0)" class="flex-grow min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1.5 text-sm text-white text-right">
+          <button type="button" onclick="cambiarPagoProv200('${escaparJsAttr(x.uid)}', '${escaparJsAttr(x.prod)}', 'pp200_${i}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs">Cambiar</button></div>
+          ${x.cambios.length ? `<div class="mt-1.5">${x.cambios.map(l => `<p class="text-[10px] text-gray-500">↳ ${escaparHtml(fechaCol200(l.aprobadoEl))}: ${l.costoAntes !== undefined && l.costoAntes !== null ? formatoCOP(l.costoAntes) + ' → ' : ''}${formatoCOP(l.costoUnitario)} · ${escaparHtml(l.aprobadoPor || '')}</p>`).join('')}</div>` : ''}
+        </div>`).join('') : '<p class="text-[11px] text-gray-500">Aparece cuando apruebes el primer lote de un proveedor.</p>'}`;
+      c.appendChild(caja);
+      /* al repintar (llega un lote nuevo) se conserva lo tecleado y el foco */
+      caja.querySelectorAll('[data-pp200]').forEach(d => {
+        const k = d.getAttribute('data-pp200'), inp = d.querySelector('input');
+        if (!inp) return;
+        if (Object.prototype.hasOwnProperty.call(pp200Borrador, k)) inp.value = pp200Borrador[k];
+        if (pp200Foco === k) { try { inp.focus(); const n = String(inp.value).length; inp.setSelectionRange && inp.type !== 'number' && inp.setSelectionRange(n, n); } catch (e) {} }
+      });
+    }
+    function pagoProv200Tecleo(el) { const d = el.closest('[data-pp200]'); if (d) pp200Borrador[d.getAttribute('data-pp200')] = el.value; }
+    let pagoProv200Ocupado = false;
+    async function cambiarPagoProv200(uid, prod, inputId) {
+      if (!esAdminSesionActual() || pagoProv200Ocupado) return;
+      const x = pagoProvFilas200().find(f => f.uid === uid && f.prod === prod); if (!x) { alert('No encontré ese proveedor y producto.'); return; }
+      const txt = String((document.getElementById(inputId) || {}).value || '').trim(), v = Math.round(Number(txt));
+      if (txt === '' || !isFinite(v) || v < 0 || v > 1000000) { alert('Escribe el nuevo valor por cuenta (un número, puede ser 0).'); return; }
+      if (v === x.valor) { mostrarToast('Ya está en ' + formatoCOP(v) + ' por cuenta.'); return; }
+      if (!await confirmarModal(`¿Cambiar lo que le pagas a ${x.nombre} por cada cuenta de ${x.prodNombre}?\n\n${formatoCOP(x.valor)} → ${formatoCOP(v)} por cuenta (${v > x.valor ? 'sube' : 'baja'} ${formatoCOP(Math.abs(v - x.valor))}).\n\nRige desde YA, para las cuentas que se aprueben de aquí en adelante (también las automáticas).\nLo ya aprobado sigue con su precio${x.debe ? ' (hoy se le deben ' + formatoCOP(x.debe) + ' y eso no cambia)' : ''}.`, { textoAceptar: 'Sí, cambiar' })) return;
+      pagoProv200Ocupado = true;
+      try {
+        const ahora = new Date(), iso = ahora.toISOString(), sello = iso.replace(/[^0-9]/g, '').slice(0, 14);
+        const lUlt = x.lotes[0] || {};
+        await db.collection('stock_pendiente').doc('00costo_' + uid + '_' + prod + '_' + sello).set({
+          proveedorUid: uid, proveedorNombre: x.nombre, proveedorEmail: lUlt.proveedorEmail || '', productoId: prod,
+          productoNombre: 'Cambio de pago: ' + formatoCOP(v) + ' por cuenta (' + x.prodNombre + ')',
+          cuentas: [], cantidad: 0, cantidadEnviada: 0, estado: 'aprobado', costoUnitario: v, monto: 0,
+          creadoEl: iso, aprobadoEl: iso, aprobadoPor: (currentUser && currentUser.email) || '', aprobadoAuto: false,
+          pagado: true, pagadoEl: iso, pagadoPor: 'cambio de pago (0 cuentas)', esAbono: true, esAnclaCosto: true, costoAntes: x.valor, rigeDesde: iso });
+        delete pp200Borrador[uid + '|' + prod];
+        document.querySelectorAll('[data-pp200]').forEach(r => { if (r.getAttribute('data-pp200') === uid + '|' + prod) { const q = r.querySelector('input'); if (q) q.value = ''; } });
+        mostrarToast('💲 Listo: a ' + x.nombre + ' se le pagan ' + formatoCOP(v) + ' por cuenta desde ya.');
+      } catch (e) { alert('No se pudo cambiar: ' + e.message); }
+      finally { pagoProv200Ocupado = false; }
+    }
+    // 💲 u200 FIN
     async function guardarProvAuto() {
       const sel = g => { const o = {}; document.querySelectorAll('#provAutoCaja input[data-pa="' + g + '"]').forEach(i => { if (i.checked) o[i.value] = true; }); return o; };
       const datos = { activo: !!(document.getElementById('paActivo') || {}).checked, todosProv: !!(document.getElementById('paTodosProv') || {}).checked, todosProd: !!(document.getElementById('paTodosProd') || {}).checked,
@@ -20957,7 +21038,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u196';
+    const VERSION_PAGINA = '2026-11-12u200';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
