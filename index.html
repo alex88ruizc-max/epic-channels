@@ -1320,6 +1320,7 @@
         <div id="perfilNetflixCaja" class="hidden mb-3">   <!-- 🎨 u57 (Alex): un cuadro por plataforma, como el de Netflix, cada uno con sus colores -->
           <div id="perfilNetflixLista" class="space-y-3"></div>
         </div>
+        <div id="pasos203Caja" class="hidden mb-3"></div>   <!-- 🧭 u203 · pagos y entregas en curso -->
         <div id="misPreordenesCaja" class="hidden mb-3"></div>
         <div id="dealerNegocioCaja" class="hidden mb-3 dealer-banner p-3.5"></div>
         <div id="misComprasBloque">
@@ -5552,6 +5553,7 @@
           <div id="rtDesdeStockCaja" class="space-y-1.5">
             <label class="flex items-start gap-2 text-[11px] text-gray-200 cursor-pointer"><input type="checkbox" id="rtDesdeStock" onchange="rtCambioStock()" class="accent-emerald-500 mt-0.5"><span>O tomar una del stock <span id="rtStockInfo" class="text-gray-400"></span></span></label>
             <select id="rtStockProducto" onchange="rtCambioStock()" class="hidden w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"></select>
+            <div id="rt204Caja" class="hidden p-2.5 rounded-xl bg-gray-900/60 border border-sky-500/30"></div>
           </div>
         </div>
         <p id="rtAvisoServidor" class="hidden text-[11px] leading-snug p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200"><i class="fa-solid fa-circle-info mr-1"></i>Como moderador, la respuesta le llega al cliente dentro de su ticket, pero la compra solo la modifica el administrador.</p>
@@ -11716,6 +11718,7 @@
                   <button type="button" onclick="cambiarCantidad('${escaparJsAttr(prod.docId)}', 1, ${maxTarjeta(prod, stockDisponible)}, ${limiteInferior})" ${agotado ? 'disabled' : ''} class="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-700/60 hover:bg-gray-700 text-gray-200 font-black text-sm disabled:opacity-40">+</button>
                 </div>
               </div>
+              ${typeof escala203Caja === 'function' ? escala203Caja(prod, cantidadInicial, maxTarjeta(prod, stockDisponible), agotado) : ''}
               ${cajaPedidoVisible(prod, stockDisponible) && !agotado ? htmlCajaPedido(prod, stockDisponible) : '<p id="mixto_' + prod.docId + '" class="hidden"></p>'}
               <button id="btnComprar_${escaparHtml(prod.docId)}" onclick="comprarProducto('${escaparJsAttr(prod.docId)}')" ${agotado ? 'disabled' : ''} class="w-full py-2.5 rounded-xl text-xs font-bold ${agotado ? 'bg-gray-800 text-gray-500 cursor-not-allowed' : (esNf ? 'nf-btn' : (marcaT ? 'brand-btn' : estiloCat.btn))} transition flex items-center justify-center gap-1.5">
                 <i class="fa-solid fa-cart-shopping"></i> ${agotado ? ttH('botonAgotado') : ttH('botonComprar')}
@@ -14024,12 +14027,15 @@
               if (p.estado === 'pendiente' && (!activo || String(p.creadoEl) > String(activo.creadoEl))) activo = p;
               if (antes === 'pendiente' && p.estado === 'acreditado' && !modoPruebaCliente) recargaAutoAcreditada(p);
               try { pedidoCompraVivoU187(p, antes); } catch (eU187) { /* 🛒 u187 */ }
+              try { pedidos203[p.id] = p; } catch (e203) { /* 🧭 u203 */ }
               pedidosRecargaVistos[p.id] = p.estado; if (!modoPruebaCliente) recPendAnotar(p);
             });
+            try { pasos203Vigentes(snap); } catch (e203) { /* 🧭 u203c */ }
             if (modoPruebaCliente && respaldoRealSim) { respaldoRealSim.pedido = activo; return; }
             pedidoRecargaActivo = activo;
             try { renderizarMisRecargas(); } catch (e) { /* nada */ }
             renderizarRecargaAuto();
+            try { pintarPasos203(); } catch (e203) { /* 🧭 u203 */ }
           }, err => console.warn('Pedidos de recarga no disponibles:', err));
           try { setTimeout(wompiRetornoRevisar, 1500); } catch (e) { /* 💳 u157 */ }
         }
@@ -14131,6 +14137,7 @@
         if (t > 3 * 60000) h += `<p class="mt-2 text-[11px] text-gray-300 ml-4">A veces el banco tarda en avisar. Seguimos revisando; no pagues otra vez.</p>`;
         if (t > 10 * 60000) h += `<button type="button" onclick="abrirReportePago()" class="mt-2 w-full px-3 py-2 rounded-xl text-[12px] font-black bg-amber-500 hover:bg-amber-400 text-black">📎 Ya pagué y no aparece · subir comprobante</button>`; }
       if (p.pagoDistinto && Number(p.pagoDistinto.monto) > 0) h += `<p class="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-400/50 text-[11.5px] text-amber-200">💬 Recibimos un pago tuyo de <b>${escaparHtml(formatoCOP(Number(p.pagoDistinto.monto)))}</b>, distinto a este pedido. Lo estamos revisando: no pagues otra vez.</p>`;
+      try { if (typeof pasos203Vivo === 'function') h = pasos203Vivo(p) + h; } catch (e203) { /* 🧭 u203 */ }
       box.innerHTML = h;
     }
     // 🏷 Aviso en la tienda mientras hay una recarga en curso (aunque haya cerrado la ventana)
@@ -17352,6 +17359,7 @@
         else txt = 'Este producto no tiene garantía, así que no se reinicia nada.' + union;
       }
       document.getElementById('rtGarantia').textContent = txt;
+      try { if (r !== 'reemplazo') { if (typeof rt204Nota === 'function') rt204Nota(false); } else if (typeof rt204Pintar === 'function') rt204Pintar(); } catch (e204c) { /* 🛡 u204c */ }
     }
 
     async function confirmarResolverTicket() {
@@ -17395,6 +17403,9 @@
         if (!cidEf && (resultado === 'arreglada' || resultado === 'reemplazo')) throw new Error('No encuentro la compra de esta cuenta. Cierra el ticket o espera a que termine la búsqueda.');
         if (!t.compraId && cidEf && admin) { cambios.compraId = cidEf; if (!t.productoId && hallC && hallC.productoId) cambios.productoId = hallC.productoId; }
         const tocaCompra = admin && !!cidEf && (resultado === 'arreglada' || resultado === 'reemplazo');
+        const p204 = (resultado === 'reemplazo' && desdeStock && tocaCompra && typeof rt204Plan === 'function') ? rt204Plan(t, stockElegido) : null;   // 🛡 u204
+        if (p204 && p204.error) throw new Error(p204.error);
+        if (p204 && !(await rt204Confirmar(t, p204))) return;
         let resumen;
         if (tocaCompra) {
           resumen = await db.runTransaction(async (tx) => {
@@ -17408,10 +17419,11 @@
             if (t.clienteUid && c.usuarioId && c.usuarioId !== t.clienteUid) throw new Error('Esa compra es de otro cliente, no del que reportó. No se tocó nada.');   // 🔎 u152
             const viejo = String(t.cuenta || '').toLowerCase();
             const lineas = String(c.credenciales || '').split('\n');
-            const pos = lineas.findIndex(l => emailDeLineaCuenta(l) === viejo);
+            const pos = p204 ? rt204Pos(lineas, viejo, p204) : lineas.findIndex(l => emailDeLineaCuenta(l) === viejo);
+            if (pos === -2) throw new Error('El cliente tiene varias pantallas de esa cuenta en la compra y no sé cuál línea es la del perfil reportado (le cambiaron el nombre). No se tocó nada: entrégala escribiendo la cuenta a mano.');   // 🛡 u204b
             if (pos < 0) throw new Error('No encontré esa cuenta en la compra del cliente. Puedes cerrar el ticket sin cambios.');
             const tipoG = resolverTipoGarantiaCompra(c).tipo;
-            let lineaFinal = lineaNueva, infoSubida = '', stockInfo = null;
+            let lineaFinal = lineaNueva, infoSubida = '', stockInfo = null, r204 = null;
             if (resultado === 'reemplazo' && !lineaFinal) {
               const prod = stockElegido || t.productoId || c.productoId;
               if (!prod) throw new Error('No encontré el producto para sacar la cuenta del stock.');
@@ -17422,12 +17434,14 @@
               const legado = Array.isArray(inv.cuentas) ? inv.cuentas : [];
               const priv = (privDoc.exists && Array.isArray((privDoc.data() || {}).cuentas)) ? privDoc.data().cuentas : [];
               const todas = priv.concat(legado);
+              if (p204) { r204 = await rt204Leer(tx, p204, todas, prod, inv, c, t, viejo); lineaFinal = r204.linea; } else {   // 🛡 u204
               const i = todas.findIndex(x => !(x && typeof x === 'object' && x.alquilerId));
               if (i < 0) throw new Error('No hay cuentas libres en el stock de "' + (inv.nombre || prod) + '" para reemplazar.');
               const elegida = todas.splice(i, 1)[0];
               const o = parseCredencialObj(elegida);
               lineaFinal = o.email + ':' + o.pass;
               if (elegida && typeof elegida === 'object' && elegida.subidoEl) infoSubida = String(elegida.subidoEl);
+              }
               stockInfo = { invRef: invRef, privRef: privRef, todas: todas, privado: privDoc.exists || inventarioSeguroActivo() };
             }
             const datosC = {};
@@ -17442,7 +17456,7 @@
               if (infoSubida) info.push({ e: identNueva, s: infoSubida });
               datosC.cuentasInfo = info;
               cambios.cuentaNueva = identNueva; cambios.respuestaCuenta = lineaFinal;
-              if (identNueva && identNueva !== viejo && !exentaUnica(lineaFinal, c.productoNombre || '')) {   // 🛒 u190: el reemplazo queda VENDIDO (como en Mary); sin pisar un registro que ya exista
+              if (identNueva && identNueva !== viejo && !r204 && !exentaUnica(lineaFinal, c.productoNombre || '')) {   // 🛒 u190: el reemplazo queda VENDIDO (como en Mary); sin pisar un registro que ya exista
                 const vRef190 = db.collection('cuentas_vendidas').doc(idVendida(identNueva)); let ya190 = true; try { ya190 = (await tx.get(vRef190)).exists; } catch (err) { ya190 = true; }
                 if (!ya190) vend190 = { ref: vRef190, datos: Object.assign({ email: identNueva, fecha: ahora, ticketId: id, productoId: String((stockInfo ? stockElegido : '') || t.productoId || c.productoId || ''), por: quien }, stockInfo ? {} : { aMano: true }) };
               }
@@ -17455,6 +17469,7 @@
               datosC.reinicios = (Array.isArray(c.reinicios) ? c.reinicios : []).concat([{ cuenta: identNueva, desde: ahora, ticketId: id }]);
               cambios.garantiaReiniciada = true;
             }
+            if (r204) rt204Escribir(tx, r204, { id: id, quien: quien, ahora: ahora, cambios: cambios, datosC: datosC, cid: cidEf });   // 🛡 u204
             if (Object.keys(datosC).length) tx.update(cRef, datosC);
             if (vend190) tx.set(vend190.ref, vend190.datos);   // 🛒 u190
             if (stockInfo) {
@@ -17468,7 +17483,7 @@
             tx.update(tRef, cambios);
             tx.delete(db.collection('tickets_fotos').doc(id));
             if (foto) tx.set(fotoRef, datosFoto);
-            return { cuentaNueva: cambios.cuentaNueva, garantiaReiniciada: cambios.garantiaReiniciada };
+            return { cuentaNueva: cambios.cuentaNueva, garantiaReiniciada: cambios.garantiaReiniciada, r204: r204 ? { nuevo: p204.nuevoTxt, viejo: p204.viejoTxt, vence: p204.vence } : null };
           });
         } else {
           // Solo el ticket: la respuesta queda dentro de él y el cliente la ve ahí
@@ -17482,6 +17497,7 @@
         let msg = 'Ticket resuelto.';
         if (resultado === 'reemplazo' && resumen.cuentaNueva) msg = `Ticket resuelto. ${resumen.cuentaNueva} quedó enlazada a ${t.cuenta}${resumen.garantiaReiniciada ? ' y su garantía se reinició.' : '.'}`;
         else if (resumen.garantiaReiniciada) msg = 'Ticket resuelto. La garantía de esa cuenta se reinició.';
+        if (resumen && resumen.r204) msg = rt204Msg(resumen.r204);   // 🛡 u204
         if (!admin && (resultado === 'arreglada' || resultado === 'reemplazo')) msg += ' El cliente la ve en su ticket; la compra la actualiza el administrador.';
         // Regla: si el proveedor no lo arregló ni lo reemplazó y lo resuelves TÚ (arreglada o reemplazo), se le descuenta.
         // Si lo resuelve el propio proveedor (o un moderador), no se descuenta: tú lo apruebas o lo rechazas.
@@ -19187,7 +19203,8 @@
       actualizarTotalTarjeta(docId);
     }
 
-    function actualizarTotalTarjeta(docId) {
+    function actualizarTotalTarjeta(docId) { actualizarTotalTarjetaBase203(docId); try { escala203Tarjeta(docId); } catch (e203) { /* 🧭 u203 */ } }
+    function actualizarTotalTarjetaBase203(docId) {
       const prod = catalogoUnificado.find(p => p.docId === docId);
       const input = document.getElementById('cant_' + docId);
       if (!prod || !input) return;
@@ -19835,10 +19852,11 @@
       const sel = document.getElementById('rtStockProducto');
       if (!sel) return;
       const lista = catalogoUnificado.filter(p => !p.esCombo).map(p => ({ id: p.docId, nombre: p.nombre || p.docId, libres: stockLibreDeProducto(p.docId), perfiles: stockVendible_(p.docId, 'entregar_pagina').perfiles, oculto: p.activo === false }))
-        .filter(x => x.libres > 0 || x.id === productoTicket)
+        .filter(x => x.libres > 0 || x.id === productoTicket || (typeof rt204Activo === 'function' && rt204Activo() && rt204PerfilesLibres(x.id) > 0))
         .sort((a, b) => (a.id === productoTicket ? -1 : b.id === productoTicket ? 1 : 0) || a.nombre.localeCompare(b.nombre, 'es'));
-      sel.innerHTML = lista.length ? lista.map(x => `<option value="${escaparHtml(x.id)}">${escaparHtml(x.nombre)}${x.id === productoTicket ? ' (el de la compra)' : ''}${x.oculto ? ' · oculto' : ''} · ${x.libres} ${x.libres === 1 ? 'libre' : 'libres'}${x.perfiles > 0 ? ' · ' + x.perfiles + ' perfiles (solo Mary/tienda)' : ''}</option>`).join('') : '<option value="">No hay cuentas libres en ningún stock</option>';
-      const preferido = lista.find(x => x.id === productoTicket && x.libres > 0) || lista.find(x => x.libres > 0) || lista[0];
+      sel.innerHTML = lista.length ? lista.map(x => `<option value="${escaparHtml(x.id)}">${(typeof rt204Activo === 'function' && rt204Activo() && rt204PerfilesLibres(x.id) > 0) ? escaparHtml(x.nombre) + ' · ' + rt204PerfilesLibres(x.id) + (rt204PerfilesLibres(x.id) === 1 ? ' perfil' : ' perfiles') + (x.libres > 0 ? ' · ' + x.libres + ' sueltas' : '') + (x.id === productoTicket ? ' (de la compra)' : '') + (x.oculto ? ' · oculto' : '') : escaparHtml(x.nombre) + (x.id === productoTicket ? ' (el de la compra)' : '') + (x.oculto ? ' · oculto' : '') + ' · ' + x.libres + ' ' + (x.libres === 1 ? 'libre' : 'libres') + (x.perfiles > 0 ? ' · ' + x.perfiles + ' perfiles (solo Mary/tienda)' : '')}</option>`).join('') : '<option value="">No hay cuentas libres en ningún stock</option>';
+      const p204 = (typeof rt204Activo === 'function' && rt204Activo()) ? (lista.find(x => x.id === productoTicket && rt204PerfilesLibres(x.id) > 0) || lista.find(x => rt204PerfilesLibres(x.id) > 0)) : null;
+      const preferido = p204 || lista.find(x => x.id === productoTicket && x.libres > 0) || lista.find(x => x.libres > 0) || lista[0];
       sel.value = preferido ? preferido.id : '';
       rtCambioStock();
     }
@@ -19852,6 +19870,7 @@
         const n = p ? stockLibreDeProducto(p.docId) : 0;
         info.textContent = chk.checked ? '' : (sel.options.length && sel.value ? `(elige el producto · ${sel.options.length} con cuentas)` : '(sin cuentas libres)');
         if (chk.checked && p) info.textContent = `(${n} ${n === 1 ? 'libre' : 'libres'} en ${p.nombre})`;
+        try { if (typeof rt204Pintar === 'function') rt204Pintar(); } catch (e204) { /* 🛡 u204 */ }
       }
     }
 
@@ -21055,7 +21074,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u202';
+    const VERSION_PAGINA = '2026-11-12u204c';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
@@ -23622,7 +23641,7 @@
       const act = misPreordenes.filter(p => p.estado === 'pendiente' || p.estado === 'parcial');
       try { actualizarFilaPreordenes(act); } catch (e) { /* nada */ }
       caja.classList.toggle('hidden', !act.length);
-      caja.innerHTML = act.length ? `<div class="bg-gray-900 border border-sky-500/40 rounded-2xl p-3"><p class="text-[11px] font-black text-sky-200 uppercase tracking-wider mb-2"><i class="fa-solid fa-hourglass-half mr-1"></i>Pedidos en espera</p><div class="space-y-2">${act.map(p => { const pct = Math.round((p.entregadas || 0) / Math.max(1, p.cantidad) * 100); return `<div class="p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/60"><div class="flex items-center justify-between gap-2"><p class="text-xs font-black text-white truncate">${escaparHtml(p.productoNombre)}</p><span class="text-[11px] font-black text-sky-200 shrink-0">${p.entregadas || 0}/${p.cantidad}</span></div><div class="mt-1.5 h-1.5 rounded-full bg-gray-900 overflow-hidden"><div class="h-full bg-sky-400" style="width:${pct}%"></div></div><div class="flex items-center justify-between gap-2 mt-1.5"><p class="text-[10px] text-gray-400">Pagaste ${formatoCOP(p.total || 0)} · ${escaparHtml(bcFecha(p.creadoEl))}</p><span class="text-[10px] text-sky-300/80 shrink-0">${filaPreordenes[p.id] ? '#' + filaPreordenes[p.id].puesto + ' en la fila' : 'Se entrega solo'}</span></div>${filaPreordenes[p.id] && filaPreordenes[p.id].delante ? `<p class="text-[10px] text-gray-500 mt-0.5">Delante de ti: ${filaPreordenes[p.id].delante} cuentas pedidas</p>` : ''}</div>`; }).join('')}</div><p class="text-[10px] text-gray-500 mt-2">Las cuentas que te entreguemos aparecen abajo en Mis compras.</p></div>` : '';
+      caja.innerHTML = act.length ? `<div class="bg-gray-900 border border-sky-500/40 rounded-2xl p-3"><p class="text-[11px] font-black text-sky-200 uppercase tracking-wider mb-2"><i class="fa-solid fa-hourglass-half mr-1"></i>Pedidos en espera</p><div class="space-y-2">${act.map(p => { const pct = Math.round((p.entregadas || 0) / Math.max(1, p.cantidad) * 100); return `<div class="p-2.5 rounded-xl bg-gray-800/50 border border-gray-700/60"><div class="flex items-center justify-between gap-2"><p class="text-xs font-black text-white truncate">${escaparHtml(p.productoNombre)}</p><span class="text-[11px] font-black text-sky-200 shrink-0">${p.entregadas || 0}/${p.cantidad}</span></div>${typeof pasos203Pre === 'function' ? '<div class="mt-1.5">' + pasos203Html(pasos203Pre(p), true) + '</div>' : ''}<div class="mt-1.5 h-1.5 rounded-full bg-gray-900 overflow-hidden"><div class="h-full bg-sky-400" style="width:${pct}%"></div></div><div class="flex items-center justify-between gap-2 mt-1.5"><p class="text-[10px] text-gray-400">Pagaste ${formatoCOP(p.total || 0)} · ${escaparHtml(bcFecha(p.creadoEl))}</p><span class="text-[10px] text-sky-300/80 shrink-0">${filaPreordenes[p.id] ? '#' + filaPreordenes[p.id].puesto + ' en la fila' : 'Se entrega solo'}</span></div>${filaPreordenes[p.id] && filaPreordenes[p.id].delante ? `<p class="text-[10px] text-gray-500 mt-0.5">Delante de ti: ${filaPreordenes[p.id].delante} cuentas pedidas</p>` : ''}</div>`; }).join('')}</div><p class="text-[10px] text-gray-500 mt-2">Las cuentas que te entreguemos aparecen abajo en Mis compras.</p></div>` : '';
     }
     async function cancelarPreorden(id) {
       const p = misPreordenes.concat(preordenesTodas).find(x => x.id === id); if (!p) return;
@@ -25683,7 +25702,7 @@
         ${maxC > 0 ? `<div class="flex items-center justify-between gap-3 mt-4"><div><p class="text-[10px] text-gray-400">Total</p><p id="crTotal" class="text-xl font-black text-white">$0</p><p id="crTotalAlt" class="text-[10px] text-gray-400 font-semibold"></p></div>
           <div class="flex items-center bg-gray-800 border border-gray-700 rounded-xl p-0.5"><button type="button" onclick="crCambiar(-1)" class="w-9 h-9 rounded-lg bg-gray-700/60 text-white font-black">-</button><input id="crCant" type="number" inputmode="numeric" value="${ini}" min="${minE}" max="${maxC}" onfocus="this.select()" oninput="crRecalcular()" onchange="crCambiar(0)" class="w-14 text-center bg-transparent text-white font-bold focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="crCambiar(1)" class="w-9 h-9 rounded-lg bg-gray-700/60 text-white font-black">+</button></div></div>
           ${cajaPedidoVisible(p, st) ? `<div class="caja-pedido mt-3"><div class="flex items-center gap-2.5"><span class="ico"><i class="fa-solid fa-box-open text-sm"></i></span><div class="min-w-0 flex-1"><p class="text-[13.5px] font-black text-white leading-tight">¿Lo necesitas en cantidad?</p><p class="text-[11px] text-sky-200">Lo que falte te llega cuando entre stock</p></div></div><div class="flex flex-wrap gap-1.5 mt-2.5">${opcionesPedido(p, st).map(n => `<button type="button" data-crop="${n}" onclick="crElegirPedido({value:'${n}'})" class="op-cuantas">${n}</button>`).join('')}<button type="button" data-crop="otra" onclick="crElegirPedido({value:'otra'})" class="op-cuantas">Otra…</button></div></div>` : ''}
-          <p id="crMixto" class="hidden mt-2 text-[11px] text-sky-100 px-2.5 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30"></p>
+          <p id="crMixto" class="hidden mt-2 text-[11px] text-sky-100 px-2.5 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30"></p><div id="crEsc203" class="hidden mt-2"></div>
           <button type="button" id="btnCompraRapida" onclick="confirmarCompraRapida()" class="mt-3 w-full py-3 rounded-xl text-black font-black text-sm" style="background:${m2.color}"><i class="fa-solid fa-bolt mr-1"></i>Comprar</button>
           ${minC > 1 ? `<p class="text-[10px] text-gray-500 mt-1.5 text-center">Compra mínima: ${minC}</p>` : ''}`
         : `<p class="mt-3 text-xs text-gray-300">Este producto vuelve pronto.</p>${encargoMixtoActivo(p) || (puedePedirEncargo(p) && datosEncargo(p).activo) ? `<button type="button" onclick="cerrarCompraRapida();pedirSobrePedido('${escaparJsAttr(id)}')" class="mt-3 w-full py-3 rounded-xl bg-sky-500 text-black font-black text-sm">Pedir por encargo</button>` : `<button type="button" onclick="cerrarCompraRapida();alternarAvisoStock('${escaparJsAttr(id)}')" class="mt-3 w-full py-3 rounded-xl bg-gray-800 border border-sky-500/40 text-sky-200 font-black text-sm"><i class="fa-solid fa-bell mr-1"></i>Avísame cuando llegue</button>`}`}
@@ -25704,6 +25723,7 @@
       const mixto = n > st && st > 0;
       if (mx) { mx.classList.toggle('hidden', !mixto); if (mixto) mx.innerHTML = `⚡ <b>${st}</b> se entregan ya · ⏳ <b>${n - st}</b> quedan por encargo.`; }
       if (b) b.innerHTML = mixto ? `<i class="fa-solid fa-bolt mr-1"></i>Comprar ${st} + encargar ${n - st}` : `<i class="fa-solid fa-bolt mr-1"></i>Comprar ${n}`;
+      try { escala203Rapida(); } catch (e203) { /* 🧭 u203 */ }
       document.querySelectorAll('#modalCompraRapida [data-crop]').forEach(x => { const conocido = Array.from(document.querySelectorAll('#modalCompraRapida [data-crop]')).some(y => y.dataset.crop === String(n)); x.classList.toggle('on', mixto && (x.dataset.crop === String(n) || (x.dataset.crop === 'otra' && !conocido))); });
     }
     async function confirmarCompraRapida() {
@@ -25779,7 +25799,7 @@
 
     // ==================== PERFIL ANCHO EN COMPUTADOR ====================
     // Dos columnas en pantallas grandes: a la izquierda tu cuenta y avisos; a la derecha las pestañas y tus compras.
-    const CAJAS_LATERALES_PERFIL = ['radarStock', 'misPreordenesCaja', 'perfilNetflixCaja', 'misReportesCaja', 'dealerNegocioCaja', 'btnCreaTiendaPerfil'];
+    const CAJAS_LATERALES_PERFIL = ['radarStock', 'pasos203Caja', 'misPreordenesCaja', 'perfilNetflixCaja', 'misReportesCaja', 'dealerNegocioCaja', 'btnCreaTiendaPerfil'];
     function armarPerfilDosColumnas() {
       const v = document.getElementById('vistaMisCuentas'); if (!v || document.getElementById('perfilColIzq')) return;
       const hijos = Array.from(v.children);
@@ -27438,7 +27458,7 @@
     var misReportesPago = [], unsubMisReportesPago = null;
     function iniciarMisReportesPago() {
       if (unsubMisReportesPago || !currentUser || modoPruebaCliente) return;
-      unsubMisReportesPago = db.collection('tickets_pagos').where('clienteUid', '==', currentUser.uid).onSnapshot(sn => { misReportesPago = []; sn.forEach(d => misReportesPago.push(Object.assign({ id: d.id }, d.data()))); misReportesPago.sort((a, b) => String(b.creadoEl).localeCompare(String(a.creadoEl))); try { renderizarMisRecargas(); } catch (e) { /* nada */ } }, () => {});
+      unsubMisReportesPago = db.collection('tickets_pagos').where('clienteUid', '==', currentUser.uid).onSnapshot(sn => { misReportesPago = []; sn.forEach(d => misReportesPago.push(Object.assign({ id: d.id }, d.data()))); misReportesPago.sort((a, b) => String(b.creadoEl).localeCompare(String(a.creadoEl))); try { renderizarMisRecargas(); } catch (e) { /* nada */ } try { pintarPasos203(); } catch (e203) { /* 🧭 u203 */ } }, () => {});
     }
     function htmlMisReportesPago() {
       const L = misReportesPago.slice(0, 5); if (!L.length) return '';
@@ -31291,6 +31311,7 @@ async function pintarPanelWa() {
                 </div>
               </div>
               <div data-garantia-idx="${idx}">${renderTarjetaGarantia(idx)}</div>
+              <div data-pasos203-idx="${idx}">${typeof pasos203Compra === 'function' ? pasos203Compra(c) : ''}</div>
               <div class="bg-gray-800/90 border border-gray-700 rounded-xl p-3 font-mono text-xs text-gray-200 select-all leading-relaxed">${lineasVista}</div>
               ${htmlReemplazosU167(c)}
               ${esNfC ? htmlGuiaNetflix(false) : ''}
@@ -31305,6 +31326,7 @@ async function pintarPanelWa() {
               </button>
               ${!esAlquilerCompra(c) && productoComprable(c.productoId) ? `<button type="button" onclick="volverAComprar(${idx})" class="w-full py-2 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-rotate-right"></i> Volver a comprar</button>` : ''}
               </div>
+              ${typeof ayuda203Boton === 'function' ? ayuda203Boton(idx) : ''}
             </div>`;
           cortesCompras.push([idx, __ini, html.length]);
         });
@@ -31320,6 +31342,7 @@ async function pintarPanelWa() {
         try { iniciarTgCliente(); pintarTgCliente(); } catch (e) { /* nada */ }
         filtrarMisCuentasPerfil();
         iniciarRelojGarantiasPerfil();
+        try { pintarPasos203(); } catch (e203) { /* 🧭 u203 */ }
       } catch (err) {
         console.error('Error al cargar compras del perfil:', err);
         contenedor.innerHTML = `<p class="text-red-400 text-center text-xs py-8">No se pudieron cargar tus compras: ${escaparHtml(err.message)}</p>`;
@@ -33837,7 +33860,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     function nfFechaRara(a) { const e = estadoNetflix(a); return a && a.estado === 'asignado' && e.dias !== null && e.dias > 400; }
     function nfTextoDias(a) {
       const e = estadoNetflix(a);
-      if (a.estado !== 'asignado') return a.enTienda ? 'Libre · en la tienda' : (a.noVentaAuto ? 'Libre · fuera de la venta' : 'Libre');
+      if (a.estado !== 'asignado') return a.enTienda ? 'Libre · en la tienda' : (a.noVentaAuto ? (a.apartado204 && a.apartado204.reporte ? 'Libre · apartado por reporte #' + String(a.apartado204.reporte).slice(0, 6).toUpperCase() : 'Libre · fuera de la venta') : 'Libre');
       if (nfFechaRara(a)) return 'Fecha por revisar';
       if (e.dias === null) return 'Sin fecha de pago';
       if (e.dias < 0) return 'Venció hace ' + Math.abs(e.dias) + (Math.abs(e.dias) === 1 ? ' día' : ' días');
@@ -34002,6 +34025,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
           <p class="text-xs font-bold text-white truncate">${nombre} <span class="font-mono font-normal text-gray-400">· ${a.pin ? 'PIN ' + escaparHtml(a.pin) : 'sin PIN'}</span></p>
           <p class="text-[11px] truncate ${nfColorDias(a)}">${cliente}${escaparHtml(nfTextoDias(a))}</p>
           ${a.pinPendiente === true ? '<p class="text-[10px] text-yellow-300"><i class="fa-solid fa-key mr-1"></i>Falta poner el PIN en la plataforma</p>' : ''}
+          ${(a.estado !== 'asignado' && !a.enTienda && a.apartado204 && a.apartado204.nota) ? '<p class="text-[10px] text-sky-300 leading-snug">📌 ' + escaparHtml(String(a.apartado204.nota)) + ' · cámbiale el PIN antes de devolverlo a la tienda</p>' : ''}
         </div>
         ${noR ? ETQ_NO_RENOVAR : ''}${botonWhatsappFila(a)}<button onclick="event.stopPropagation();abrirModalNetflixCuenta('${id}')" title="Editar este perfil" class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-[11px] border bg-gray-800 text-gray-400 border-gray-700 hover:text-white"><i class="fa-solid fa-pen"></i></button>${btnNoR}${accion}
         <i class="fa-solid fa-chevron-right text-gray-600 text-[10px] shrink-0"></i>
@@ -36323,6 +36347,421 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     o.innerHTML = '<img alt="Estas fiestas atendemos 24 horas" style="max-height:92vh;max-width:92vw;border-radius:18px;box-shadow:0 20px 60px #000">'; o.firstChild.src = d.img; o.onclick = fiestas202CerrarGrande; document.body.appendChild(o); try { o.focus(); } catch (e) { /* nada */ } }
   document.addEventListener('keydown', function (ev) { if ((ev.key === 'Escape' || ev.key === 'Esc') && document.getElementById('fiestas202Grande')) { ev.preventDefault(); fiestas202CerrarGrande(); } });
   document.addEventListener('DOMContentLoaded', fiestas202Pintar); setTimeout(fiestas202Pintar, 1500); setInterval(fiestas202Pintar, 30 * 60000);
+</script>
+<script>
+  // 🧭 u203c (24-dic; u203 + u203b + arreglos de la revisión independiente; ORDEN DE ALEX «Haz la 1, 2 y 5»; ideas del estudio de la competencia, nada copiado):
+  //   (1) LÍNEA DE PASOS «Pago recibido → Verificando → Entregado» en los cobros, los reportes de pago, los pedidos en espera y cada compra.
+  //       Solo usa lo que la página YA escucha en vivo (pedidos_recarga, tickets_pagos, preordenes, compras ya cargadas): 0 lecturas nuevas de la base.
+  //   (2) «AYUDA CON ESTA COMPRA» en cada compra de Mis compras: abre el reporte que ya existe, ligado a la cuenta; en alquileres primero el código (por acceso no hay reporte).
+  //   (5) EMPUJÓN DE ESCALA junto a la cantidad: «Te falta N para $X c/u» / «Ya tienes el mejor precio», con las escalas del producto (mismo cálculo que cobra la compra).
+  //   Solo MUESTRA: no cobra, no cambia precios, saldos ni reglas, no escribe en la base y no manda WhatsApp.
+  var pedidos203 = {};
+  function pasos203Txt(s) { return escaparHtml(String(s == null ? '' : s)); }
+  function pasos203Fecha(x) { try { return x ? bcFecha(x) : ''; } catch (e) { return ''; } }
+  // o = { est: [e1, e2, e3] ('hecho'|'actual'|'falla'|'espera'), etq: [3 textos], titulo, detalle, tono, accion: { txt, fn } }
+  function pasos203Html(o, compacto) {
+    if (!o) return '';
+    const ic = { hecho: '<i class="fa-solid fa-check"></i>', falla: '<i class="fa-solid fa-xmark"></i>', actual: '<i class="fa-solid fa-ellipsis"></i>' };
+    const cls = { hecho: 'bg-emerald-500 text-black border-emerald-400', actual: 'bg-amber-400 text-black border-amber-300 pasos203-vivo', falla: 'bg-red-500 text-white border-red-400', espera: 'bg-gray-800 text-gray-500 border-gray-600' };
+    const col = { hecho: 'text-emerald-300', actual: 'text-amber-200', falla: 'text-red-300', espera: 'text-gray-500' };
+    if (compacto) {
+      return '<div class="pasos203 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[9.5px] font-black uppercase tracking-wider">' + o.est.map((e, i) =>
+        (i ? '<span class="text-gray-600">›</span>' : '') + '<span class="inline-flex items-center gap-1 ' + col[e] + '"><span class="w-3.5 h-3.5 rounded-full border flex items-center justify-center text-[7px] ' + cls[e] + '">' + (ic[e] || (i + 1)) + '</span>' + pasos203Txt(o.etq[i]) + '</span>').join('') + '</div>';
+    }
+    const tono = { ok: 'border-emerald-500/40 bg-emerald-500/10', espera: 'border-amber-400/40 bg-amber-400/10', mal: 'border-red-500/40 bg-red-500/10', info: 'border-sky-500/40 bg-sky-500/10' }[o.tono || 'espera'];
+    let fila = '';
+    o.est.forEach((e, i) => {
+      if (i) fila += '<span class="flex-1 h-0.5 mx-1 rounded ' + (o.est[i - 1] === 'hecho' ? 'bg-emerald-500/70' : 'bg-gray-700') + '"></span>';
+      fila += '<span class="w-6 h-6 shrink-0 rounded-full border-2 flex items-center justify-center text-[10px] font-black ' + cls[e] + '">' + (ic[e] || (i + 1)) + '</span>';
+    });
+    const etq = '<div class="grid grid-cols-3 mt-1 text-[9px] font-black uppercase tracking-wider leading-tight">' + o.etq.map((t, i) => '<span class="' + col[o.est[i]] + ' ' + (i === 0 ? 'text-left' : i === 1 ? 'text-center' : 'text-right') + '">' + pasos203Txt(t) + '</span>').join('') + '</div>';
+    const acc = o.accion ? '<button type="button" onclick="' + o.accion.fn + '" class="mt-2 w-full py-2 rounded-xl text-[11px] font-black bg-gray-900/70 hover:bg-gray-800 border border-white/10 text-white">' + pasos203Txt(o.accion.txt) + '</button>' : '';
+    return '<div class="pasos203 p-3 rounded-2xl border ' + tono + '">'
+      + (o.cabeza ? '<div class="flex items-start justify-between gap-2 mb-2"><p class="min-w-0 text-[12px] font-black text-white leading-snug" style="overflow-wrap:break-word">' + pasos203Txt(o.cabeza) + '</p>' + (o.monto ? '<span class="shrink-0 text-[11px] font-black text-white">' + pasos203Txt(o.monto) + '</span>' : '') + '</div>' : '')
+      + '<div class="flex items-center">' + fila + '</div>' + etq
+      + (o.titulo ? '<p class="mt-2 text-[12px] font-black ' + ({ ok: 'text-emerald-200', espera: 'text-amber-100', mal: 'text-red-200', info: 'text-sky-100' }[o.tono || 'espera']) + '">' + pasos203Txt(o.titulo) + '</p>' : '')
+      + (o.detalle ? '<p class="text-[11px] text-gray-300 leading-snug mt-0.5">' + pasos203Txt(o.detalle) + '</p>' : '') + acc + '</div>';
+  }
+  // Un cobro de la página (pedidos_recarga): recarga sola o compra con su pago. Estado desconocido → null (no se inventa nada).
+  function pasos203Pedido(p) {
+    if (!p || !p.estado) return null;
+    const esBn = p.metodo === 'binance', cobro = Number(p.monto) || 0;
+    const montoTxt = esBn ? (Number(p.usdt) || 0).toFixed(2).replace(/\.00$/, '') + ' USDT' : formatoCOP(cobro);
+    const cp = p.compraPendiente && p.compraPendiente.productoId ? p.compraPendiente : null;
+    let nombre = 'Recarga de saldo'; if (cp) { let n = ''; try { n = prodDeU187(cp.productoId).nombre || ''; } catch (e) { n = ''; } nombre = (n || 'Tu compra') + ((parseInt(cp.cantidad, 10) || 0) > 1 ? ' × ' + parseInt(cp.cantidad, 10) : ''); }
+    const fin = cp ? 'ENTREGADO' : 'ACREDITADO', base = { cabeza: nombre, monto: montoTxt };
+    const pd = !esBn && p.pagoDistinto && Number(p.pagoDistinto.monto) > 0 ? Number(p.pagoDistinto.monto) : 0;
+    const ref = Math.min(cobro, Number(p.base) > 0 ? Number(p.base) : cobro);   // u203c: el cobro puede traer el extra o el descuento de identificación
+    let busca = false; try { busca = !!sessionStorage.getItem('recBusca_' + p.id); } catch (e) { busca = false; }
+    const tV = Date.parse(p.venceEl || '') || 0;
+    if (p.estado === 'pendiente' || p.estado === 'vencido') {
+      if (pd && pd < ref) return Object.assign(base, { est: ['falla', 'espera', 'espera'], etq: ['PAGO INCOMPLETO', 'VERIFICANDO', fin], tono: 'espera', titulo: 'Pago incompleto',
+        detalle: 'Llegó un pago tuyo de ' + formatoCOP(pd) + ' y este cobro es de ' + formatoCOP(cobro) + '. Lo estamos revisando: no vuelvas a pagar el total.' });
+      if (pd) return Object.assign(base, { est: ['hecho', 'actual', 'espera'], etq: ['PAGO RECIBIDO', 'EN REVISIÓN', fin], tono: 'info', titulo: 'Pago en revisión',
+        detalle: 'Llegó un pago tuyo de ' + formatoCOP(pd) + ', distinto a este cobro (' + formatoCOP(cobro) + '). Lo estamos revisando: no pagues otra vez.' });
+      if (p.estado === 'vencido') return p.cerradoPorCliente === true
+        ? Object.assign(base, { est: ['falla', 'espera', 'espera'], etq: ['CANCELADO', 'VERIFICANDO', fin], tono: 'mal', titulo: 'Cerraste este cobro', detalle: 'No se hizo ningún cargo.' })
+        : Object.assign(base, { est: ['falla', 'espera', 'espera'], etq: ['NO LLEGÓ', 'VERIFICANDO', fin], tono: 'mal', titulo: 'El pago no llegó a tiempo', detalle: 'El tiempo para pagar terminó' + (tV ? ' (' + pasos203Fecha(p.venceEl) + ')' : '') + '. Si ya pagaste, súbelo con tu comprobante y lo buscamos.', accion: { txt: '📎 Ya pagué · subir comprobante', fn: 'abrirReportePago()' } });
+      if (busca) return Object.assign(base, { est: ['actual', 'espera', 'espera'], etq: ['BUSCANDO PAGO', 'VERIFICANDO', fin], tono: 'info', titulo: 'Buscando tu pago', detalle: 'Revisamos el banco cada minuto. No pagues otra vez.', accion: { txt: 'Ver datos del pago', fn: 'abrirModalRecarga()' } });
+      if (tV && Date.now() > tV) return Object.assign(base, { est: ['actual', 'espera', 'espera'], etq: ['ESPERANDO PAGO', 'VERIFICANDO', fin], tono: 'espera', titulo: 'Se acabó el tiempo para pagar', detalle: 'Si ya pagaste, lo seguimos buscando. Si no, crea un cobro nuevo.' });
+      return Object.assign(base, { est: ['actual', 'espera', 'espera'], etq: ['ESPERANDO PAGO', 'VERIFICANDO', fin], tono: 'espera', titulo: 'Esperando tu pago', detalle: 'Paga exactamente ' + montoTxt + (tV ? ' antes de las ' + pasos203Fecha(p.venceEl).split(', ').pop() : '') + '.', accion: { txt: 'Ver datos del pago', fn: 'abrirModalRecarga()' } });
+    }
+    if (p.estado === 'acreditado' || p.estado === 'cubierto_manual') {
+      const cuando = pasos203Fecha(p.acreditadoEl);
+      if (!cp) return Object.assign(base, { est: ['hecho', 'hecho', 'hecho'], etq: ['PAGO RECIBIDO', 'VERIFICADO', fin], tono: 'ok', titulo: 'Saldo acreditado', detalle: 'Recibimos tu pago' + (cuando ? ' el ' + cuando : '') + (p.estado === 'cubierto_manual' ? ' (lo aprobó soporte)' : '') + '.' });
+      const h = p.compraHecha || null;
+      if (h && h.ok) return Object.assign(base, { est: ['hecho', 'hecho', 'hecho'], etq: ['PAGO RECIBIDO', 'VERIFICADO', fin], tono: 'ok', titulo: 'Entregado', detalle: 'Tu compra quedó lista' + (pasos203Fecha(h.el) ? ' el ' + pasos203Fecha(h.el) : '') + '. Está en Mis compras.' });
+      if (h) return Object.assign(base, { est: ['hecho', 'hecho', 'falla'], etq: ['PAGO RECIBIDO', 'VERIFICADO', 'SIN ENTREGAR'], tono: 'mal', titulo: 'Tu pago quedó en tu saldo', detalle: 'La compra no se pudo completar' + (h.error ? ': ' + String(h.error).slice(0, 120) : '') + '. Puedes comprar con ese saldo.' });
+      return Object.assign(base, { est: ['hecho', 'actual', 'espera'], etq: ['PAGO RECIBIDO', 'VERIFICANDO', fin], tono: 'info', titulo: 'Tu pago llegó', detalle: 'Estamos completando tu compra.' });
+    }
+    if (p.estado === 'cancelado') {
+      if (p.motivo === 'pago_parcial') return Object.assign(base, { est: ['falla', 'espera', 'espera'], etq: ['PAGO INCOMPLETO', 'VERIFICANDO', fin], tono: 'espera', titulo: 'Pago incompleto', detalle: 'Lo que llegó quedó en tu saldo; el pago no alcanzó para este pedido.' });
+      if (p.motivo === 'despachado_por_otro_camino') return Object.assign(base, { est: ['hecho', 'hecho', 'hecho'], etq: ['PAGO RECIBIDO', 'VERIFICADO', fin], tono: 'ok', titulo: 'Atendido por otro camino', detalle: 'Este cobro se cerró porque tu pedido ya se atendió. Míralo en Mis compras.' });
+      return Object.assign(base, { est: ['falla', 'espera', 'espera'], etq: ['CANCELADO', 'VERIFICANDO', fin], tono: 'mal', titulo: 'Cobro cancelado', detalle: '' });
+    }
+    return null;
+  }
+  // Reporte de pago con comprobante (tickets_pagos)
+  function pasos203Ticket(t) {
+    if (!t || !t.estado) return null;
+    const b = { cabeza: 'Pago reportado', monto: formatoCOP(Number(t.monto) || 0) };
+    if (t.estado === 'abierto') return Object.assign(b, { est: ['hecho', 'actual', 'espera'], etq: ['COMPROBANTE', 'EN REVISIÓN', 'ACREDITADO'], tono: 'info', titulo: 'Pago en revisión', detalle: 'Recibimos tu comprobante' + (pasos203Fecha(t.creadoEl) ? ' del ' + pasos203Fecha(t.creadoEl) : '') + '. Te avisamos en la campana apenas lo revisemos.' });
+    if (t.estado === 'acreditado') return Object.assign(b, { est: ['hecho', 'hecho', 'hecho'], etq: ['COMPROBANTE', 'VERIFICADO', 'ACREDITADO'], tono: 'ok', titulo: 'Pago acreditado', detalle: 'Ya está en tu saldo.' });
+    if (t.estado === 'rechazado') return Object.assign(b, { est: ['hecho', 'falla', 'espera'], etq: ['COMPROBANTE', 'NO CONFIRMADO', 'ACREDITADO'], tono: 'mal', titulo: 'No pudimos confirmar ese pago', detalle: String(t.motivo || '') });
+    return null;
+  }
+  // Pedido en espera (sobre pedido): se paga al pedir; se entrega a medida que llega el stock
+  function pasos203Pre(p) {
+    if (!p || !p.estado) return null;
+    const ent = parseInt(p.entregadas, 10) || 0, cant = parseInt(p.cantidad, 10) || 0;
+    if (p.estado === 'pendiente') return { est: ['hecho', 'actual', 'espera'], etq: ['PAGO RECIBIDO', 'EN ESPERA', 'ENTREGADO'] };
+    if (p.estado === 'parcial') return { est: ['hecho', 'hecho', 'actual'], etq: ['PAGO RECIBIDO', 'EN ESPERA', 'ENTREGADO ' + ent + '/' + cant] };
+    if (p.estado === 'completo') return { est: ['hecho', 'hecho', 'hecho'], etq: ['PAGO RECIBIDO', 'VERIFICADO', 'ENTREGADO'] };
+    return null;
+  }
+  // Una compra ya hecha (Mis compras): está entregada; si vino de un pedido en espera que sigue abierto, se dice cuánto falta
+  // u203c: cómo se pagó una compra, solo con lo que trae la compra: 'credito' | 'gratis' | 'pagada' | '' (no consta) | 'devuelta' (no se pinta)
+  function pasos203PagoCompra(c) {
+    const est = String(c.estado || '').toLowerCase(), tot = parseFloat(c.total);
+    if (/devuelt|revertid|anulad|reembols/.test(est) || c.devueltaEl || c.anuladaEl || c.revertidaEl || c.devolucion || (Number(c.totalOriginal) > 0 && !(tot > 0))) return 'devuelta';
+    let cred = Number(c.pagadoConCredito) > 0;
+    if (!cred && c.comboGrupo) { try { cred = (misComprasPerfilCache || []).some(x => x && x.comboGrupo === c.comboGrupo && Number(x.pagadoConCredito) > 0); } catch (e) { cred = false; } }
+    if (cred) return 'credito';
+    if (c.total != null && c.total !== '' && !(tot > 0)) return 'gratis';
+    if (c.esBonificacion === true || c.esRegalo === true || c.regalo === true) return 'gratis';
+    if (tot > 0 && Object.prototype.hasOwnProperty.call(c, 'pagadoConCredito')) return 'pagada';
+    return '';
+  }
+  function pasos203Compra(c) {
+    if (!c) return '';
+    const pago = pasos203PagoCompra(c); if (pago === 'devuelta') return '';
+    const pre = pago === 'pagada' ? { est: ['hecho', 'hecho'], etq: ['PAGO RECIBIDO', 'VERIFICADO'] } : pago === 'credito' ? { est: ['hecho'], etq: ['A CRÉDITO'] } : pago === 'gratis' ? { est: ['hecho'], etq: ['SIN COSTO'] } : { est: [], etq: [] };
+    const con = (e, t) => pasos203Html({ est: pre.est.concat([e]), etq: pre.etq.concat([t]) }, true);
+    try {
+      if (c.preordenId && typeof misPreordenes !== 'undefined') { const p = (misPreordenes || []).find(x => x.id === c.preordenId); if (p && (p.estado === 'pendiente' || p.estado === 'parcial')) return con('actual', 'ENTREGADO ' + (parseInt(p.entregadas, 10) || 0) + '/' + (parseInt(p.cantidad, 10) || 0)); }
+    } catch (e) { /* nada */ }
+    const f = pasos203Fecha(c.fecha);
+    return con('hecho', 'ENTREGADO' + (f && f !== 'N/A' ? ' ' + f : ''));
+  }
+  // Lo que se ve en «Mis compras» arriba: cobros abiertos y de las últimas 24 h, y reportes de pago abiertos o de las últimas 48 h
+  function pasos203Lista() {
+    const ahora = Date.now(), L = [];
+    Object.keys(pedidos203).map(k => pedidos203[k]).filter(p => p && p.usuarioId && currentUser && p.usuarioId === currentUser.uid).forEach(p => {
+      const t = Date.parse((p.compraHecha && p.compraHecha.el) || p.acreditadoEl || p.canceladoEl || p.venceEl || p.creadoEl || '') || 0;
+      const tV = Date.parse(p.venceEl || '') || 0, viejo = p.estado === 'pendiente' && tV && ahora - tV > 24 * 3600000;   // u203c: un pendiente colgado no sale para siempre
+      if (!viejo && (p.estado === 'pendiente' || (t && ahora - t < 24 * 3600000))) { const o = pasos203Pedido(p); if (o) L.push({ t: Date.parse(p.creadoEl || '') || t, o: o, ab: p.estado === 'pendiente' ? 1 : 0 }); }
+    });
+    ((typeof misReportesPago !== 'undefined' && misReportesPago) || []).forEach(x => {
+      const t = Date.parse(x.creadoEl || '') || 0;
+      if (x.estado === 'abierto' || (t && ahora - t < 48 * 3600000)) { const o = pasos203Ticket(x); if (o) L.push({ t: t, o: o, ab: x.estado === 'abierto' ? 1 : 0, tk: x.estado === 'abierto' }); }
+    });
+    L.sort((a, b) => (b.ab - a.ab) || (b.t - a.t));   // u203c: primero lo abierto
+    const V = L.slice(0, 4); L.slice(4).forEach(x => { if (x.tk) V.push(x); });   // un reporte de pago abierto nunca queda fuera por el tope
+    return V.map(x => x.o);
+  }
+  function pintarPasos203() {
+    try {
+      const caja = document.getElementById('pasos203Caja');
+      if (caja) {
+        const L = currentUser && !modoPruebaCliente ? pasos203Lista() : [];
+        caja.classList.toggle('hidden', !L.length);
+        const html = L.length ? '<div class="rounded-2xl bg-gray-900 border border-gray-800 p-3"><p class="text-[11px] font-black text-gray-300 uppercase tracking-wider mb-2"><i class="fa-solid fa-route text-amber-300 mr-1"></i>Tus pagos y entregas</p><div class="space-y-2">' + L.map(o => pasos203Html(o)).join('') + '</div></div>' : '';
+        if (caja.dataset.h !== html) { caja.innerHTML = html; caja.dataset.h = html; }
+      }
+      document.querySelectorAll('[data-pasos203-idx]').forEach(el => { const c = (misComprasPerfilCache || [])[parseInt(el.getAttribute('data-pasos203-idx'), 10)]; const h = pasos203Compra(c); if (el.innerHTML !== h) el.innerHTML = h; });
+    } catch (e) { /* nada */ }
+  }
+  // u203c: el escucha de siempre trae la lista completa; lo que ya no viene se borró → sale de la caja
+  function pasos203Vigentes(snap) { const ids = {}; snap.forEach(d => { ids[d.id] = 1; }); Object.keys(pedidos203).forEach(k => { if (!ids[k]) delete pedidos203[k]; }); }
+  // En la ventana de pago: la línea del cobro abierto encima del aviso de siempre
+  function pasos203Vivo(p) { try { const o = pasos203Pedido(p); if (!o) return ''; o.accion = null; o.cabeza = ''; return '<div class="mb-2">' + pasos203Html(o) + '</div>'; } catch (e) { return ''; } }
+  setInterval(() => { try { if (document.visibilityState !== 'hidden') pintarPasos203(); } catch (e) { /* nada */ } }, 30000);   // solo repinta (los vencimientos); no lee la base
+
+  // ---------- (2) AYUDA CON ESTA COMPRA ----------
+  function ayuda203Boton(idx) {
+    return '<button type="button" onclick="ayuda203(' + idx + ')" class="w-full py-2 rounded-xl border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 text-amber-200 font-black text-xs flex items-center justify-center gap-2"><i class="fa-solid fa-life-ring"></i> AYUDA CON ESTA COMPRA</button>';
+  }
+  function ayuda203Cerrar() { const m = document.getElementById('modalAyuda203'); if (m) m.remove(); }
+  function ayuda203Ir(fn) { ayuda203Cerrar(); setTimeout(() => { try { fn(); } catch (e) { console.warn(e); } }, 60); }
+  function ayuda203Reportar(idx, j) { ayuda203Ir(() => abrirReporteCuenta(idx, j)); }
+  function ayuda203Codigo(idx) { ayuda203Ir(() => pedirCodigoCompraNetflix(idx)); }
+  function ayuda203Amazon(idx) { ayuda203Ir(() => { const b = document.getElementById('codDom_' + idx); verCodigoDominioCompra(idx); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+  function ayuda203Reportes() { ayuda203Ir(() => abrirMisReportes()); }
+  function ayuda203Asistente() { ayuda203Ir(() => abrirAsistente()); }
+  function ayuda203(idx) {
+    const c = (misComprasPerfilCache || [])[idx]; if (!c) return;
+    ayuda203Cerrar();
+    const lineas = String(c.credenciales || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const esNf = esProductoNetflix({ nombre: c.productoNombre, id: c.productoId });
+    let esAlq = false, alqVivo = false, conCodigo = false; try { const aq = alquilerDeCompra(c); esAlq = !!aq || esAlquilerCompra(c); alqVivo = !!aq && venceAlquilerMs(aq) > Date.now(); conCodigo = alqVivo && tieneCodigoNf(aq); } catch (e) { esAlq = false; alqVivo = false; conCodigo = false; }
+    const cuentas = lineas.map((l, j) => {
+      const ident = emailDeLineaCuenta(l); if (!ident) return '';
+      const ab = (misReportes || []).find(t => String(t.cuenta || '').toLowerCase() === ident && t.estado !== 'resuelto');
+      const res = (misReportes || []).filter(t => String(t.cuenta || '').toLowerCase() === ident && t.estado === 'resuelto').sort((x, y) => String(y.resueltoEl).localeCompare(String(x.resueltoEl)))[0];
+      let der = '', nota = '';
+      if (ab) {
+        const rev = ab.estado === 'en_revision';
+        der = '<span class="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full border ' + (rev ? 'bg-sky-500/15 text-sky-300 border-sky-500/40">🔍 EN REVISIÓN' : 'bg-amber-500/15 text-amber-300 border-amber-500/30">📩 RECIBIDO') + '</span>';
+        nota = '<p class="text-[11px] text-gray-300 mt-1">Ya tienes un reporte abierto de esta cuenta' + (pasos203Fecha(ab.creadoEl) ? ' (desde el ' + pasos203Fecha(ab.creadoEl) + ')' : '') + '. No hace falta abrir otro: te avisamos aquí y en tu campana.</p>'
+          + (rev && ab.revisionNota ? '<p class="text-[11px] text-sky-200 mt-1">💬 ' + pasos203Txt(ab.revisionNota) + '</p>' : '')
+          + '<button type="button" onclick="ayuda203Reportes()" class="mt-2 w-full py-2 rounded-xl text-[11px] font-black bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white">Ver mi reporte</button>';
+      } else {
+        const g = estadoGarantiaCuenta(c, ident);
+        if (g.puedeReportar) {
+          const venc = g.estado === 'vencida';   // u203c: vencida pero aún dentro del margen para reportar
+          der = venc ? '<span class="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full border bg-gray-800 text-gray-300 border-gray-600">' + (g.alquiler || esAlq ? 'VENCIDO' : 'GARANTÍA VENCIDA') + '</span>'
+            : '<span class="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">🛡 EN GARANTÍA</span>';
+          nota = (venc ? '<p class="text-[11px] text-gray-400 mt-1">' + (g.alquiler || esAlq ? 'Este alquiler venció' : 'La garantía venció') + (g.vence ? ' el ' + pasos203Txt(formatearFechaHoraCorta(g.vence)) : '') + '. Todavía puedes reportarlo por un rato.</p>'
+            : (g.vence ? '<p class="text-[11px] text-gray-400 mt-1">Garantía hasta el ' + pasos203Txt(formatearFechaHoraCorta(g.vence)) + '.</p>' : ''))
+            + (res ? '<button type="button" onclick="ayuda203Reportes()" class="mt-1 text-[11px] font-bold text-sky-300 underline underline-offset-2">Ver la respuesta de tu reporte anterior</button>' : '')
+            + '<button type="button" onclick="ayuda203Reportar(' + idx + ', ' + j + ')" class="mt-2 w-full py-2 rounded-xl text-[11px] font-black ' + (conCodigo ? 'bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-100' : 'bg-amber-400 hover:bg-amber-300 text-black') + '"><i class="fa-solid fa-flag mr-1"></i>' + (conCodigo ? 'Es otro problema (no para entrar): reportar' : 'Reportar esta cuenta') + '</button>';
+        } else {
+          der = '<span class="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full border bg-gray-800 text-gray-400 border-gray-700">' + (g.estado === 'sin' ? 'SIN GARANTÍA' : (g.alquiler ? 'VENCIDO' : 'FUERA DE GARANTÍA')) + '</span>';
+          nota = '<p class="text-[11px] text-gray-400 mt-1">' + (g.alquiler ? 'Este alquiler ya venció, por eso no se puede reportar.' : (g.estado === 'sin' ? 'Este producto no tiene garantía, por eso no se puede reportar.' : 'La garantía de esta cuenta terminó' + (g.vence ? ' el ' + pasos203Txt(formatearFechaHoraCorta(g.vence)) : '') + ', por eso no se puede reportar.')) + '</p>'
+            + (res ? '<button type="button" onclick="ayuda203Reportes()" class="mt-1 text-[11px] font-bold text-sky-300 underline underline-offset-2">Ver la respuesta de tu reporte anterior</button>' : '');
+        }
+      }
+      return '<div class="p-3 rounded-2xl bg-gray-800/60 border border-gray-700/70"><div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><p class="text-[12px] font-bold text-white" style="max-width:100%;overflow-wrap:break-word">' + pasos203Txt(esNf ? textoLineaNetflix(l) : ident).replace('@', '<wbr>@') + '</p>' + der + '</div>' + nota + '</div>';
+    }).filter(Boolean);
+    const acceso = conCodigo ? '<div class="p-3 rounded-2xl border border-red-500/40 bg-gradient-to-br from-red-600/15 to-gray-900/40">'
+      + '<p class="text-[10px] font-black text-red-200 uppercase tracking-wider">¿No puedes ENTRAR?</p>'
+      + '<p class="text-[12px] text-gray-200 mt-1 leading-snug">Código, perfil o PIN' + (esNf ? ', «Usar teléfono» u «Hogar con Netflix»' : '') + ': se resuelve aquí mismo, sin reporte. Pide tu código y sigue los pasos.</p>'
+      + '<button type="button" onclick="ayuda203Codigo(' + idx + ')" class="mt-2 w-full py-2.5 rounded-xl ' + (esNf ? 'nf-btn' : 'bg-sky-500 hover:bg-sky-400 text-black') + ' text-xs font-black"><i class="fa-solid fa-key mr-1"></i>VER MI CÓDIGO / ENLACE</button>'
+      + (esNf ? '<div class="mt-2">' + htmlGuiaNetflix(false) + '</div>' : '') + '</div>' : '';
+    const amazon = !esNf && !esAlq && tieneCorreoPropio(c.credenciales) ? '<button type="button" onclick="ayuda203Amazon(' + idx + ')" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-black">📩 Amazon me pide un código: verlo</button>' : '';
+    const m = document.createElement('div'); m.id = 'modalAyuda203';
+    m.className = 'fixed inset-0 z-[95] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Ayuda con esta compra');
+    m.onclick = ev => { if (ev.target === m) ayuda203Cerrar(); };
+    m.innerHTML = '<div class="w-full sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-gray-900 border border-amber-400/40 p-4 space-y-3" style="padding-bottom:max(1rem, env(safe-area-inset-bottom))">'
+      + '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-[10px] font-black text-amber-300 uppercase tracking-[0.18em]">🛟 Ayuda con esta compra</p><p class="text-base font-black text-white leading-snug">' + pasos203Txt(c.productoNombre || 'Producto') + ((parseInt(c.cantidad, 10) || 0) > 1 ? ' <span class="text-gray-400">× ' + parseInt(c.cantidad, 10) + '</span>' : '') + '</p><p class="text-[11px] text-gray-400">' + pasos203Txt(pasos203Fecha(c.fecha)) + '</p></div>'
+      + '<button type="button" onclick="ayuda203Cerrar()" aria-label="Cerrar" class="shrink-0 w-8 h-8 rounded-full bg-gray-800 text-gray-300"><i class="fa-solid fa-xmark"></i></button></div>'
+      + acceso + amazon
+      + (cuentas.length ? '<p class="text-[10px] font-black text-gray-400 uppercase tracking-wider pt-1">' + (cuentas.length > 1 ? 'Elige la cuenta' : 'Tu cuenta') + '</p>' + cuentas.join('') : '<p class="text-[12px] text-gray-400">Esta compra no tiene cuentas para reportar.</p>')
+      + '<button type="button" onclick="ayuda203Asistente()" class="w-full py-2 rounded-xl text-[11px] font-bold text-gray-300 hover:text-white">¿Otra duda? Abrir la ayuda</button>'
+      + '</div>';
+    document.body.appendChild(m);
+  }
+  document.addEventListener('keydown', ev => { if ((ev.key === 'Escape' || ev.key === 'Esc') && document.getElementById('modalAyuda203')) ayuda203Cerrar(); });
+
+  // ---------- (5) EMPUJÓN DE ESCALA ----------
+  // Usa escalasDe() y precioPorCantidad() de la página (lo mismo que cobra la compra). Solo sugiere cantidades que caben en el stock y en el máximo.
+  function escala203Datos(prod, n, max) {
+    if (!prod || prod.esCombo) return null;
+    const esc = escalasDe(prod); if (!esc.length) return null;
+    n = parseInt(n, 10) || 0; const min = Math.max(1, parseInt(prod.minCompra, 10) || 1), stock = Number(prod.stock) || 0;
+    if (n < min || stock <= 0) return null;
+    const tope = Math.min(stock, max > 0 ? max : stock), cur = precioPorCantidad(prod, n);
+    const sig = esc.filter(e => e.desde > n && e.desde <= tope).map(e => ({ desde: e.desde, precio: precioPorCantidad(prod, e.desde) })).filter(e => e.precio < cur)[0];
+    if (sig) return { tipo: 'falta', falta: sig.desde - n, desde: sig.desde, precio: sig.precio };
+    if (n >= esc[0].desde) return { tipo: 'mejor', todas: !esc.some(e => e.desde > n && precioPorCantidad(prod, e.desde) < cur), precio: cur };
+    return null;
+  }
+  function escala203Html(prod, n, max) {
+    let d = null; try { d = escala203Datos(prod, n, max); } catch (e) { d = null; }
+    if (!d) return '';
+    if (d.tipo === 'mejor' && !d.todas) { let oc = false; try { oc = stockOculto(prod); } catch (e) { oc = false; } if (oc) return ''; }   // u203c: no delata el stock oculto
+    if (d.tipo === 'falta') return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-400/10 border border-amber-400/40 text-[11px] font-bold text-amber-100">🔥 Te ' + (d.falta === 1 ? 'falta <b class="text-white">1</b>' : 'faltan <b class="text-white">' + d.falta + '</b>') + ' para el precio de <b class="text-white">' + escaparHtml(precioVista(d.precio)) + ' c/u</b></span>';
+    return '<span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-[11px] font-black text-emerald-200">✅ ' + (d.todas ? 'Ya tienes el mejor precio' : 'Es el mejor precio con el stock de hoy') + ' · ' + escaparHtml(precioVista(d.precio)) + ' c/u</span>';
+  }
+  function escala203Caja(prod, n, max, agotado) { let h = ''; try { h = agotado ? '' : escala203Html(prod, n, max); } catch (e) { h = ''; } return '<div id="esc203_' + escaparHtml(prod.docId) + '" class="' + (h ? '' : 'hidden') + '">' + h + '</div>'; }
+  function escala203Tarjeta(docId) {
+    const el = document.getElementById('esc203_' + docId), inp = document.getElementById('cant_' + docId); if (!el || !inp) return;
+    const prod = (catalogoUnificado || []).find(p => p.docId === docId); const h = prod && !inp.disabled ? escala203Html(prod, inp.value, Number(inp.max) || 0) : '';
+    if (el.innerHTML !== h) el.innerHTML = h; el.classList.toggle('hidden', !h);
+  }
+  function escala203Rapida() {
+    const el = document.getElementById('crEsc203'), inp = document.getElementById('crCant'); if (!el || !inp) return;
+    const prod = (catalogoUnificado || []).find(p => p.docId === crId); const h = prod ? escala203Html(prod, inp.value, Number(inp.max) || 0) : '';
+    if (el.innerHTML !== h) el.innerHTML = h; el.classList.toggle('hidden', !h);
+  }
+</script>
+<style>@keyframes pasos203Late { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, .55); } 50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0); } } .pasos203-vivo { animation: pasos203Late 1.6s ease-in-out infinite; }</style>
+<script>
+    // 🛡 u204b (24-dic · u204 + arreglos de la revisión independiente: línea ambigua de la compra, perfiles con PIN/limpieza pendiente, perfil viejo sin ataduras, textos) · u204 (24-dic · reclamo de Alex: «no me deja entregar una pantalla Netflix por garantía»): en «Resolver ticket» → «Entregar una cuenta nueva» → «tomar una del stock»,
+    //  si el reporte es de un ALQUILER (pantalla o cuenta completa de Alquileres), el dueño elige OTRO perfil libre del stock del producto (se ve de qué cuenta es; primero los de
+    //  OTRA cuenta, al final los de la misma cuenta del reporte, marcados). En UNA transacción (la misma de siempre): sale del stock, queda a nombre del mismo cliente con el MISMO
+    //  vencimiento (fecha y hora 729 y los avisos ya enviados de ese periodo), la compra y el reporte quedan anotados (reemplazos), y el perfil reportado queda APARTADO
+    //  (sin cliente, fuera de la tienda, noVentaAuto = true: ni Mary ni la venta automática de la página lo vuelven a publicar) con la nota del reporte.
+    //  No lanza órdenes a robots (no toca PIN, pinPendiente ni limpieza), no manda WhatsApp nuevos: el cierre avisa como siempre (campana + ticket_aviso_wa).
+    //  Lecturas nuevas: solo dentro de la transacción (el perfil reportado y el elegido = 2 documentos). Escrituras nuevas: los 2 alquileres + 1 historial.
+    const RT204_COPIA = ['clienteUid', 'clienteEmail', 'clienteNombre', 'clienteWhatsapp', 'fechaInicio', 'proximoPago', 'plan', 'duracion', 'precio', 'origen', 'compraId',
+      'venceEl729', 'venceUid729', 'av729', 'avisosRenovacion', 'avisoAlqVence', 'avisoAlqDia', 'avisoHoyDia', 'avisoVencido', 'noRenovar', 'noRenovarEl', 'ultimoPago', 'ultimoMonto'];
+    // lo que ata el perfil VIEJO a la compra y al cliente: se borra al apartarlo (el rastro queda en apartado204)
+    const RT204_ATA = ['compraId', 'linkToken', 'linkPeriodo', 'linkClienteUid', 'linkCreadoEl', 'av729', 'avisosRenovacion', 'avisoAlqVence', 'avisoAlqDia', 'avisoHoyDia', 'avisoVencido', 'noRenovar', 'noRenovarEl', 'ultimoPago', 'ultimoMonto', 'venceEl729', 'venceUid729'];
+    const RT204_AVISO = 'Ojo: el cliente puede seguir entrando al perfil anterior con su PIN hasta que se lo cambies. No lo devuelvas a la tienda sin cambiarle el PIN.';
+    const RT204_MSG_CLIENTE = 'Te cambiamos la pantalla por otra. Los datos nuevos y tu enlace del código están en Mis cuentas.';
+    const RT204_MSG_CLIENTE_CUENTA = 'Te cambiamos la cuenta por otra. Los datos nuevos y tu enlace del código están en Mis cuentas.';   // u204c: cuenta completa
+    function rt204Disponible(a) { return !!a && a.estado !== 'asignado' && !a.clienteUid && a.pinPendiente !== true && a.limpiezaPendiente !== true; }   // con PIN o limpieza pendiente no se entrega
+    function rt204Hora(a) {   // «15/01/2027 a las 2:30 p. m.» (hora Colombia, del vencimiento exacto 729) o solo la fecha si no hay hora guardada
+      const f = fechaCortaNetflix(a.proximoPago) || String(a.proximoPago || '');
+      if (a.venceEl729 && String(a.venceUid729 || '') === String(a.clienteUid || '') && Date.parse(a.venceEl729)) {
+        try { return f + ' a las ' + new Date(a.venceEl729).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit' }) + ' (hora Colombia)'; } catch (e) { /* sin zona */ } }
+      return f + ' (sin hora exacta guardada)'; }
+    const RT204_ENLACE = ['linkToken', 'linkPeriodo', 'linkClienteUid', 'linkCreadoEl'];
+    function rt204Plat(a) { try { return plataformaNf(a).trim().toLowerCase(); } catch (e) { return String((a && a.plataforma) || 'netflix').trim().toLowerCase(); } }
+    function rt204Vencido(a) {
+      if (!a) return true;
+      if (a.venceEl729 && String(a.venceUid729 || '') === String(a.clienteUid || '') && Date.parse(a.venceEl729)) return Date.parse(a.venceEl729) <= Date.now();
+      return !esFechaNetflix(a.proximoPago) || a.proximoPago < hoyNetflix();
+    }
+    function rt204Ticket() { return (typeof ticketsCuentas !== 'undefined' && resolviendoTicketId) ? ticketsCuentas.find(x => x.id === resolviendoTicketId) : null; }
+    // los alquileres del cliente con la cuenta reportada (del escucha que el panel ya tiene: 0 lecturas)
+    function rt204Viejos(t) {
+      if (!t || typeof netflixCuentasAdmin === 'undefined') return [];
+      const cuenta = String(t.cuenta || '').trim().toLowerCase(), cid = compraIdDeTicket(t), h = rtHallada(t.id) || {}, uid = String(t.clienteUid || h.uid || '');
+      if (!cuenta) return [];
+      const L = netflixCuentasAdmin.filter(a => a && a.estado === 'asignado' && String(a.correo || '').trim().toLowerCase() === cuenta && ((uid && a.clienteUid === uid) || (cid && a.compraId === cid)));
+      const conCompra = cid ? L.filter(a => a.compraId === cid) : [];
+      return conCompra.length ? conCompra : L;
+    }
+    function rt204Viejo(t) {
+      const V = rt204Viejos(t); if (V.length === 1) return V[0]; if (!V.length) return null;
+      const s = document.getElementById('rt204Viejo'), v = s ? s.value : ''; return V.find(a => a.id === v) || null;
+    }
+    // perfiles libres del stock PROPIO del producto (los perfiles nunca se prestan entre productos), del mismo tipo y plataforma que el reportado
+    function rt204Libres(pid, viejo) {
+      const p = catalogoUnificado.find(x => x.docId === pid); if (!p || !viejo) return [];
+      const cv = String(viejo.correo || '').trim().toLowerCase(), out = [], vistos = {};
+      (p.cuentas || []).forEach(c => {
+        if (!(c && typeof c === 'object' && c.alquilerId) || vistos[c.alquilerId]) return; vistos[c.alquilerId] = 1;
+        const a = netflixCuentasAdmin.find(x => x.id === c.alquilerId);
+        if (!a || a.id === viejo.id || !rt204Disponible(a) || String(a.tipo || '') !== String(viejo.tipo || '') || rt204Plat(a) !== rt204Plat(viejo)) return;
+        const correo = String(a.correo || '').trim().toLowerCase();
+        out.push({ id: a.id, perfil: a.tipo === 'compartida' ? String(a.perfil || 'Perfil') : 'Cuenta completa', correo: correo, misma: correo === cv, pos: Number(a.posNf) || 99 });
+      });
+      return out.sort((x, y) => (x.misma - y.misma) || x.correo.localeCompare(y.correo) || (x.pos - y.pos) || x.perfil.localeCompare(y.perfil, 'es'));
+    }
+    function rt204PerfilesLibres(pid) { const t = rt204Ticket(); const v = t ? (rt204Viejo(t) || rt204Viejos(t)[0]) : null; return v ? rt204Libres(pid, v).length : 0; }
+    function rt204Activo() { const t = rt204Ticket(); return !!t && esAdminSesionActual() && rt204Viejos(t).length > 0; }
+    function rt204NombreViejo(a) { return (a.tipo === 'compartida' ? '«' + String(a.perfil || 'Perfil') + '»' : 'Cuenta completa') + ' · ' + String(a.correo || ''); }
+    // la caja debajo de «tomar una del stock»: qué perfil reportó (si tiene varios) y qué perfil libre se le entrega
+    function rt204Pintar() {
+      const caja = document.getElementById('rt204Caja'); if (!caja) return;
+      const chk = document.getElementById('rtDesdeStock'), sel = document.getElementById('rtStockProducto'), info = document.getElementById('rtStockInfo');
+      const t = rt204Ticket(), V = t ? rt204Viejos(t) : [];
+      if (!chk || !chk.checked || !sel || !sel.value || !V.length || !esAdminSesionActual()) { caja.classList.add('hidden'); caja.innerHTML = ''; rt204Nota(false); return; }
+      const prevV = (document.getElementById('rt204Viejo') || {}).value || '', prevP = (document.getElementById('rt204Perfil') || {}).value || '';
+      const v = V.length === 1 ? V[0] : (V.find(a => a.id === prevV) || null);
+      let h = '', lista = false;
+      if (V.length > 1) h += `<label class="block text-[11px] text-gray-300 mb-1">Este cliente tiene ${V.length} perfiles en esa cuenta: ¿cuál reportó?</label>
+        <select id="rt204Viejo" onchange="rt204Pintar()" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white mb-2"><option value="">Elige el perfil reportado…</option>${V.map(a => `<option value="${escaparHtml(a.id)}"${v && v.id === a.id ? ' selected' : ''}>${escaparHtml(rt204NombreViejo(a))}</option>`).join('')}</select>`;
+      else h += `<p class="text-[11px] text-gray-300 mb-1.5">Perfil reportado: <b class="text-white">${escaparHtml(rt204NombreViejo(v))}</b></p>`;
+      if (v) {
+        const L = rt204Libres(sel.value, v), p = catalogoUnificado.find(x => x.docId === sel.value);
+        if (rt204Vencido(v)) h += `<p class="text-[11px] text-amber-200">Ese alquiler ya venció (${escaparHtml(fechaCortaNetflix(v.proximoPago) || 'sin fecha')}): no se entrega otro por garantía.</p>`;
+        else if (!L.length) h += `<p class="text-[11px] text-amber-200">No hay perfiles libres de ${escaparHtml(plataformaNf(v))} en el stock de «${escaparHtml((p && p.nombre) || sel.value)}».</p>`;
+        else {
+          const elegido = L.find(x => x.id === prevP) || L[0];
+          h += `<label class="block text-[11px] text-gray-300 mb-1">Perfil que le entregas (${L.length} libre${L.length === 1 ? '' : 's'}):</label>
+            <select id="rt204Perfil" onchange="rt204Pintar()" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white">${L.map(x => `<option value="${escaparHtml(x.id)}"${x.id === elegido.id ? ' selected' : ''}>${escaparHtml(x.perfil + ' · ' + x.correo + (x.misma ? ' · misma cuenta del reporte' : ''))}</option>`).join('')}</select>
+            ${elegido.misma ? '<p class="text-[11px] text-amber-200 mt-1">Ojo: es de la MISMA cuenta del perfil reportado.</p>' : ''}
+            <p class="text-[11px] text-sky-200 mt-1.5 leading-snug">Queda a nombre del mismo cliente y vence igual: <b>${escaparHtml(fechaCortaNetflix(v.proximoPago) || v.proximoPago || '')}</b>${v.venceEl729 ? ' a la misma hora' : ''}. El perfil reportado queda <b>apartado</b> (fuera de la tienda; lo devuelves cuando quieras con «Pasar a la tienda»). No se lanza nada al robot.</p>
+            <p class="text-[11px] text-amber-200 mt-1.5 leading-snug">⚠️ El cliente sigue entrando al perfil anterior con su PIN hasta que se lo cambies: no lo devuelvas a la tienda sin cambiarle el PIN.</p>`;
+          lista = true;
+        }
+      }
+      caja.innerHTML = h; caja.classList.remove('hidden'); rt204Nota(lista, v);
+      if (info && v && !rt204Vencido(v)) { const n = rt204Libres(sel.value, v).length; if (n) info.textContent = `(${n} perfil${n === 1 ? '' : 'es'} libre${n === 1 ? '' : 's'} para entregar)`; }
+    }
+    // «Mensaje para el cliente»: con un perfil para entregar, si está vacío se precarga un texto editable; si lo precargamos y ya no aplica, se quita (lo que escriba el dueño no se toca)
+    function rt204Nota(si, v) {
+      const n = document.getElementById('rtNota'); if (!n) return;
+      const esPre = n.value === RT204_MSG_CLIENTE || n.value === RT204_MSG_CLIENTE_CUENTA;   // u204c: cualquiera de los dos textos cuenta como «precargado»
+      if (si && !String(n.value || '').trim()) { n.value = (v && String(v.tipo || '') !== 'compartida') ? RT204_MSG_CLIENTE_CUENTA : RT204_MSG_CLIENTE; n.dataset.rt204 = '1'; }
+      else if (!si && n.dataset.rt204 === '1' && esPre) { n.value = ''; delete n.dataset.rt204; }
+    }
+    // el plan (antes de la transacción): null = como hoy (no es un alquiler o no hay perfil elegido)
+    function rt204Plan(t, prod) {
+      const V = rt204Viejos(t); if (!V.length || !prod) return null;
+      const v = rt204Viejo(t); if (!v) return { error: 'Elige cuál perfil reportó el cliente.' };
+      const L = rt204Libres(prod, v);
+      if (!L.length) { const p = catalogoUnificado.find(x => x.docId === prod) || {}; return (p.cuentas || []).some(c => !(c && typeof c === 'object' && c.alquilerId)) ? null : { error: 'No hay perfiles libres de ' + plataformaNf(v) + ' en ese stock para reemplazar.' }; }
+      if (rt204Vencido(v)) return { error: 'Ese alquiler ya venció: no se entrega otro perfil por garantía.' };
+      const s = document.getElementById('rt204Perfil'), n = L.find(x => x.id === (s ? s.value : '')) || L[0];
+      const otros = rt204Viejos(t).filter(a => a.id !== v.id && a.tipo === 'compartida').map(a => String(a.perfil || ''));
+      return { prod: prod, viejoId: v.id, nuevoId: n.id, perfilViejo: v.tipo === 'compartida' ? String(v.perfil || '') : '', otros: otros, tipo: String(v.tipo || ''), nuevoTxt: n.perfil + ' · ' + n.correo, misma: n.misma, viejoTxt: rt204NombreViejo(v), vence: v.proximoPago, venceTxt: rt204Hora(v) };
+    }
+    async function rt204Confirmar(t, p) {
+      return confirmarModal(`¿Entregar por garantía el perfil ${p.nuevoTxt} a ${t.clienteEmail || 'este cliente'}?${p.misma ? ' (es de la MISMA cuenta del reporte)' : ''}\n\nVence igual: ${p.venceTxt}. El perfil reportado (${p.viejoTxt}) queda apartado, fuera de la tienda. No se lanza nada al robot.\n\n${RT204_AVISO}`, { textoAceptar: 'Sí, entregar' });
+    }
+    // la línea de la compra que corresponde al perfil reportado (si el cliente tiene varios perfiles de la misma cuenta en esa compra)
+    // la línea de la compra del perfil reportado. Nunca a ciegas: si el cliente tiene varias líneas de esa cuenta y ninguna dice el nombre del perfil
+    //  (lo renombraron después de la venta), se descartan las que son de sus OTROS perfiles; si aun así queda más de una, error claro (-2).
+    function rt204Pos(lineas, viejo, p) {
+      const esc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), dice = (l, n) => n && new RegExp('Perfil: ' + esc(n) + '(\\s*·|\\s*$)').test(l);
+      const L = []; lineas.forEach((l, i) => { if (emailDeLineaCuenta(l) === viejo) L.push(i); });
+      if (L.length <= 1) return L.length ? L[0] : -1;
+      if (!p || !p.perfilViejo) return -2;
+      const k = L.filter(i => dice(lineas[i], p.perfilViejo)); if (k.length === 1) return k[0]; if (k.length > 1) return -2;
+      const resto = L.filter(i => !(p.otros || []).some(n => dice(lineas[i], n)));
+      return resto.length === 1 ? resto[0] : -2;
+    }
+    // ---- dentro de la transacción: LECTURAS (antes de cualquier escritura) ----
+    async function rt204Leer(tx, p, todas, prod, inv, c, t, viejo) {
+      if (p.prod !== prod) throw new Error('Cambió el producto elegido: vuelve a intentarlo.');
+      const rV = db.collection('alquileres').doc(p.viejoId), rN = db.collection('alquileres').doc(p.nuevoId);
+      const dV = await tx.get(rV), dN = await tx.get(rN);
+      if (!dV.exists) throw new Error('El perfil reportado ya no existe en Alquileres. No se tocó nada.');
+      const v = dV.data() || {}, uid = String(t.clienteUid || c.usuarioId || '');
+      if (v.estado !== 'asignado' || !v.clienteUid || (uid && v.clienteUid !== uid) || String(v.correo || '').trim().toLowerCase() !== viejo) throw new Error('El perfil reportado ya no está a nombre de este cliente. No se tocó nada.');
+      if (rt204Vencido(v)) throw new Error('Ese alquiler ya venció: no se entrega otro perfil por garantía. No se tocó nada.');
+      if (!dN.exists) throw new Error('El perfil elegido ya no existe. Elige otro.');
+      const n = dN.data() || {};
+      if (n.estado === 'asignado' || n.clienteUid) throw new Error('Ese perfil se acaba de vender a otro cliente. Elige otro.');
+      if (n.pinPendiente === true || n.limpiezaPendiente === true) throw new Error('Ese perfil tiene el PIN o la limpieza pendiente: elige otro.');
+      if (String(n.tipo || '') !== String(v.tipo || '') || rt204Plat(n) !== rt204Plat(v)) throw new Error('El perfil elegido no es del mismo tipo que el reportado.');
+      const k = todas.findIndex(x => x && typeof x === 'object' && x.alquilerId === p.nuevoId);
+      if (k < 0) throw new Error('Ese perfil ya no está en el stock de "' + (inv.nombre || prod) + '". Elige otro.');
+      todas.splice(k, 1);
+      const linea = String(n.correo || '').trim() + ':' + textoPerfilAlquiler(n);
+      return { rV: rV, rN: rN, v: v, n: n, linea: linea, viejoId: p.viejoId, nuevoId: p.nuevoId, prodId: prod, prodNombre: inv.nombre || prod };
+    }
+    // ---- dentro de la transacción: ESCRITURAS ----
+    function rt204Escribir(tx, r, o) {
+      const del = firebase.firestore.FieldValue.delete(), v = r.v, n = r.n;
+      let cuando = ''; try { cuando = new Date(o.ahora).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (e) { cuando = String(o.ahora).slice(0, 16); }
+      const nota = 'Apartado por el reporte #' + String(o.id).slice(0, 6).toUpperCase() + ' · ' + cuando;
+      const datosN = { estado: 'asignado', enTienda: false, productoTiendaId: '', productoId: v.productoId || r.prodId || '', productoNombre: v.productoNombre || r.prodNombre || '',
+        reemplazoDe204: r.viejoId, reemplazoTicket204: o.id, reemplazoEl204: o.ahora, actualizadoEl: o.ahora };
+      RT204_COPIA.forEach(k => { if (v[k] !== undefined) datosN[k] = v[k]; });
+      if (!datosN.compraId && o.cid) datosN.compraId = o.cid;
+      RT204_ENLACE.forEach(k => { if (n[k] !== undefined) datosN[k] = del; });   // el enlace del código se crea nuevo para este cliente (como en una venta)
+      tx.update(r.rN, datosN);
+      const datosV = { estado: 'sin_asignar', clienteNombre: '', clienteWhatsapp: '', clienteUid: '', clienteEmail: '', fechaInicio: '', proximoPago: '',
+        enTienda: false, productoTiendaId: '', noVentaAuto: true, enTiendaAuto: false, actualizadoEl: o.ahora,
+        apartado204: { nota: nota, reporte: o.id, compraIdAnterior: v.compraId || o.cid || '', clienteUidAnterior: v.clienteUid || '', clienteEmailAnterior: v.clienteEmail || '', perfilNuevo: r.nuevoId, el: o.ahora, por: o.quien } };
+      RT204_ATA.forEach(k => { if (v[k] !== undefined) datosV[k] = del; });   // nada lo vuelve a atar a la compra ni al cliente
+      try { Object.assign(datosV, nf699Limpia()); } catch (e) { /* como el panel */ }
+      tx.update(r.rV, datosV);
+      tx.set(db.collection('alquileres_historial').doc(), { alquilerId: r.viejoId, correo: v.correo || '', clienteNombre: v.clienteNombre || '', clienteUid: v.clienteUid || '', clienteEmail: v.clienteEmail || '',
+        plan: parseInt(v.plan, 10) || 1, precio: Number(v.precio) || 0, desde: v.fechaInicio || '', ultimoVencimiento: v.proximoPago || '', hasta: hoyNetflix(), quitadoEl: o.ahora,
+        motivo: 'reemplazo por garantía (reporte)', perfil: v.perfil || '', ticketId: o.id, reemplazadoPor: r.nuevoId });
+      const R = Array.isArray(o.datosC.reemplazos) ? o.datosC.reemplazos : [];
+      if (R.length) R[R.length - 1] = Object.assign({}, R[R.length - 1], { alquilerAnterior: r.viejoId, alquilerNuevo: r.nuevoId, perfilAnterior: v.tipo === 'compartida' ? String(v.perfil || '') : 'cuenta completa', perfilNuevo: n.tipo === 'compartida' ? String(n.perfil || '') : 'cuenta completa' });
+      Object.assign(o.cambios, { alquilerNuevo204: r.nuevoId, alquilerAnterior204: r.viejoId });
+    }
+    function rt204Msg(x) { return 'Ticket resuelto. Le entregaste el perfil ' + x.nuevo + ' (vence igual: ' + (fechaCortaNetflix(x.vence) || x.vence) + '). El perfil reportado ' + x.viejo + ' quedó apartado, fuera de la tienda: cámbiale el PIN antes de devolverlo.'; }
 </script>
 </body>
 </html>
