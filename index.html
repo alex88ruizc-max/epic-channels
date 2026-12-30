@@ -600,13 +600,13 @@
       try { if (typeof enviarRecuperacionClave === 'function') enviarRecuperacionClave(c).then(listo).catch(listo); else firebase.auth().sendPasswordResetEmail(c).then(listo).catch(listo); } catch (e) { listo(); } });
     // 🙋 Quiero ser proveedor: va a tu WhatsApp con el mensaje listo
     document.getElementById('apQuiero').addEventListener('click', function (ev) { ev.preventDefault(); var n = '573043956726';
-      try { if (window.ajustesGeneralesConfig && ajustesGeneralesConfig.whatsappNumero) { n = String(ajustesGeneralesConfig.whatsappNumero).replace(/\D/g, ''); if (n.length === 10) n = '57' + n; } } catch (e) { /* por defecto */ }
+      try { n = String(window.__waProv208 || (typeof numeroWhatsappTienda === 'function' ? numeroWhatsappTienda() : '')).replace(/\D/g, '') || n; if (n.length === 10) n = '57' + n; } catch (e) { /* por defecto */ }   // 📲 u208
       window.open('https://wa.me/' + n + '?text=' + encodeURIComponent('Hola 👋 Quiero ser proveedor de Epic Streaming'), '_blank'); });
     // 👑 logo y contador real de cuentas subidas hoy (cuando cargue Firebase)
     var datosProv = function () { try { var db = firebase.firestore();
         db.collection('configuracion').doc('apariencia').get().then(function (d) { var u = d.exists ? String(d.data().logoUrl || '') : ''; if (!u) return; try { if (u.length < 1500000) localStorage.setItem('epic_logo', u); } catch (e) { /* nada */ }
           var im = document.getElementById('apLogo'), bx = document.getElementById('apLogoBox'); if (im) im.src = u; else if (bx) bx.innerHTML = '<img id="apLogo" class="ap-logo" alt="Logo" src="' + u.replace(/"/g, '') + '">'; }).catch(function () {});
-        db.collection('configuracion').doc('ajustes').get().then(function (d) { var a = d.exists ? d.data() : {}, url = String(a.backendUrl || a.backendUrlCorreo || '').trim(); if (!url) return;
+        db.collection('configuracion').doc('ajustes').get().then(function (d) { var a = d.exists ? d.data() : {}, url = (window.__waProv208 = String(a.whatsappNumero || ''), String(a.backendUrl || a.backendUrlCorreo || '').trim()); if (!url) return;
           return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'prov_hoy' }) }).then(function (r) { return r.json(); }).then(function (r) {
             if (r && r.ok && r.cuentas > 0) { document.getElementById('apLiveTxt').textContent = 'Hoy los proveedores subieron ' + Number(r.cuentas).toLocaleString('es-CO') + ' cuenta' + (r.cuentas === 1 ? '' : 's'); document.getElementById('apLive').style.display = 'flex'; } }); }).catch(function () {});
       } catch (e) { /* sin datos: la pantalla igual funciona */ } };
@@ -8548,6 +8548,7 @@
       ajustesPublicosRaw = data || {};
       const stockAntes = ajustesGeneralesConfig.mostrarStockClientes;
       ajustesGeneralesConfig = { ...ajustesGeneralesConfig, ...data };
+      try { pieWaPintar(); } catch (e) { /* nada */ }   // 📲 u208
       try { pintarCuposProv(); } catch (e) { /* nada */ }
       try { mostrarStockClientes(); } catch (e) { /* nada */ }   // 📦 el cuerpo toma la clase stock-oculto al instante
       // 📦 si cambió "mostrar cantidad de stock", las tarjetas ya dibujadas se vuelven a pintar
@@ -21074,7 +21075,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u205';
+    const VERSION_PAGINA = '2026-11-12u205b';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
@@ -36239,7 +36240,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     }
     function cerrarPieEpic() { const m = document.getElementById('modalPieEpic'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } }
     function pieMisCompras() { try { if (typeof currentUser !== 'undefined' && currentUser) irAMisCompras(); else abrirModalAuth('login'); } catch (e) { /* nada */ } }
-    function pieWaPintar() { try { let n = String((window.ajustesGeneralesConfig && ajustesGeneralesConfig.whatsappNumero) || '573043956726').replace(/\D/g, ''); if (n.length === 10) n = '57' + n; const a = document.getElementById('pieWa'); if (a) a.href = 'https://wa.me/' + n + '?text=' + encodeURIComponent('Hola 👋 vengo de la página de Epic Streaming'); const li = document.getElementById('navLogoImg'), pl = document.getElementById('pieLogo'); if (li && pl && li.src && !/^data:,?$/.test(li.src) && !li.classList.contains('hidden')) { pl.src = li.src; pl.classList.remove('hidden'); } } catch (e) { /* nada */ } }
+    function pieWaPintar() { try { let n = numeroWhatsappTienda();   /* 📲 u208 */ if (n.length === 10) n = '57' + n; const a = document.getElementById('pieWa'); if (a) a.href = 'https://wa.me/' + n + '?text=' + encodeURIComponent('Hola 👋 vengo de la página de Epic Streaming'); const li = document.getElementById('navLogoImg'), pl = document.getElementById('pieLogo'); if (li && pl && li.src && !/^data:,?$/.test(li.src) && !li.classList.contains('hidden')) { pl.src = li.src; pl.classList.remove('hidden'); } } catch (e) { /* nada */ } }
     document.addEventListener('DOMContentLoaded', () => { pieWaPintar(); setTimeout(pieWaPintar, 4000); });
   </script>
   <script>
