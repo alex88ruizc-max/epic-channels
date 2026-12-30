@@ -8960,11 +8960,24 @@
       return salidaEnt.replace(/\n{3,}/g, '\n\n').trim();
     }
 
+    // 🔐 u206 · 781 (Alex, 29-dic): toda Prime Video (no Free) se entrega con «bloquea las compras»; «activa tu passkey» queda en espera (v781passkey). Ese PIN es el de compras de Prime Video, no el del perfil de Netflix o Disney+.
+    function p781Es(p) { try { if (window.EPIC_TIENDA || ajustesGeneralesConfig.v781 === false || !p) return false; } catch (e) { return false; } const n = String((typeof p === 'string' ? p : (p.nombre || p.productoNombre)) || ''); return /prime|amazon/i.test(n) && !/\bfree\b/i.test(n); }
+    function p781Txt(n) { return (ajustesGeneralesConfig.v781passkey === true ? `🔐 *${n > 1 ? 'Antes de usarlas, activa la passkey en cada una' : 'Antes de usarla, activa tu passkey'}:* Cuenta → Inicio de sesión y seguridad → Passkey → Configurar.\n` : '') + `🛑 *Bloquea las compras:* en Prime Video → Cuenta y configuración → crea tu PIN y activa *Restricciones de compra*. Las compras y canales dentro de la cuenta anulan la garantía.`; }
+    function p781Una(texto) { let v = false; return String(texto || '').replace(/\n*(?:🔐 \*Antes de [^\n]*\n)?🛑 \*Bloquea las compras:[^\n]*/g, m => { if (v) return ''; v = true; return m; }); }   // una sola vez por entrega (combo o regalo con otra Prime)
+    function p781Html(cuentas, prodInfo, ex) { const L = [[prodInfo, cuentas]].concat(((ex && ex.partes) || []).map(x => [x.info, x.cuentas]), ex && ex.combo ? [[ex.combo.info, ex.combo.cuentas]] : [], ex && ex.bono ? [[ex.bono.info, ex.bono.cuentas]] : []); const partes = !!(ex && Array.isArray(ex.partes)); let n = 0; L.forEach(([p, c], i) => { if (i === 0 && partes) return; if (p781Es(p)) n += (c || []).length; }); if (!n) return '';
+      return `<div data-p781 class="mt-2 px-3 py-2.5 rounded-xl bg-sky-500/10 border border-sky-400/40 space-y-1.5">${p781Txt(n).split('\n').map(l => `<p class="text-[11px] leading-snug text-sky-100">${escaparHtml(l).replace(/\*([^*]+)\*/g, '<b class="text-white">$1</b>')}</p>`).join('')}</div>`; }
     // extras (opcional): { total, saldo, cliente } · overrides (opcional): { plantilla, plantillaCuenta } para la vista previa
+    // ✉️ u206 · 634 (Alex, 10-dic), igual que en WhatsApp: cuenta Amazon o Prime con correo de la tienda y con garantía → la fecha en que se vence, no «hasta 30 días». Fecha en hora de Colombia. Sin garantía o con otro correo: como antes.
+    function p634On() { return !window.EPIC_TIENDA && ajustesGeneralesConfig.v634 !== false; }
+    function p634Fecha(info, cuentas, desdeMs) { try { if (!p634On() || !info) return null; const n = String(info.nombre || info.productoNombre || ''); if (!/prime|amazon/i.test(n) || !(cuentas || []).some(c => esCorreoMiDominio(parseCredencialObj(c).email))) return null;
+        const g = parseGarantia(info.tipoGarantia); if (!g) return null; const v = venceGarantia(Number(desdeMs) || Date.now(), g); if (!v) return null; const d = new Date(v - 5 * 3600000), z = x => String(x).padStart(2, '0'); return { f: `${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`, pasada: v <= Date.now(), n: n }; } catch (e) { return null; } }
+    function p634Lista(cuentas, prodInfo, ex) { ex = ex || {}; const P = Array.isArray(ex.partes) ? ex.partes.map(x => [x.info, x.cuentas]) : [[prodInfo, cuentas]]; [ex.combo, ex.bono].forEach(x => { if (x) P.push([x.info, x.cuentas]); }); return P.map(([i, c]) => p634Fecha(i, c, ex.desdeMs)).filter(Boolean); }
+    // null = no aplica (como antes) · [] = la garantía ya venció · líneas: una vez; si hay productos con fechas distintas, cada uno con su nombre
+    function p634Lineas(L) { if (!L.length) return null; const V = L.filter(x => !x.pasada).filter((x, i, a) => a.findIndex(y => y.f === x.f) === i); return V.reduce((o, x) => { const q = V.length > 1 ? `*${x.n}:* ` : ''; o.push(`ℹ️ ${q}Después del ${x.f} puedes pasar la cuenta a tu propio correo.`, `⚠️ ${q}Si cambias el correo antes del ${x.f}, pierdes la garantía.`); return o; }, []); }
     function construirFormatoEntrega(cuentas, prodInfo, extras, overrides) {
       const base = construirFormatoEntregaBase(cuentas, prodInfo, extras, overrides);
       const ind = String((prodInfo && (prodInfo.indicacionesEntrega || (((catalogoUnificado || []).find(p => p.docId === (prodInfo.docId || prodInfo.productoId)) || {}).indicacionesEntrega))) || '').trim();
-      const pk = /prime|amazon/i.test(String((prodInfo && (prodInfo.nombre || prodInfo.productoNombre)) || '')) ? '\n\n⚠️ No actives "Add a passkey" en Amazon: la cuenta se cae y la garantía no cubre.' : '';
+      const pk = p781Es(prodInfo) ? '\n\n' + p781Txt((cuentas || []).length) : /prime|amazon/i.test(String((prodInfo && (prodInfo.nombre || prodInfo.productoNombre)) || '')) ? '\n\n⚠️ No actives "Add a passkey" en Amazon: la cuenta se cae y la garantía no cubre.' : '';
       const lc = linkCodigosEntrega(prodInfo, cuentas);
       const g696 = garantiaPerfilProd696(prodInfo);   // 🆔 696
       return (ind && base.indexOf(ind.slice(0, 40)) === -1 ? base + '\n\n' + ind : base) + pk + (lc && base.indexOf(lc) === -1 ? '\n\n📩 ¿Te piden un código? Míralo aquí 👉 ' + lc : '') + (g696 && base.indexOf(g696) === -1 ? '\n\n' + g696 : '');
@@ -12014,7 +12027,7 @@
     function mostrarEntregaDeCompra(c, prodInfo) {
       const cuentas = String(c.credenciales || '').split('\n').map(l => l.trim()).filter(Boolean);
       if (c.claveAcceso) claveMasterRuntime = String(c.claveAcceso).split(' / ')[0];
-      const extrasC = { total: Number(c.total) || 0, saldo: userSaldo, cliente: currentUser.email };
+      const extrasC = { total: Number(c.total) || 0, saldo: userSaldo, cliente: currentUser.email, desdeMs: Date.parse(c.fecha) || 0 };
       const texto = construirFormatoEntrega(cuentas, prodInfo, extrasC);
       mostrarEntregaCompleta(texto, cuentas, prodInfo, extrasC);
       return cuentas.length;
@@ -12124,7 +12137,7 @@
     function verEntregaUnaPorUna() { const c = document.getElementById('entregaUnaXuna'); if (!c) return; if (!c.innerHTML && window.__entregaTarjetas) c.innerHTML = window.__entregaTarjetas(); c.classList.toggle('hidden'); }
     function copiarCredencialesEntregadas() {
       let texto = textoEntregaActual || document.getElementById('txtEntregaCredenciales').innerText;
-      try { const e = window.__entregaCopia; if (e) { const lista = e.cuentas.map(r => { const o = parseCredencialObj(r); if (!o.claveAcceso && e.acceso) o.claveAcceso = e.acceso; return o; }); texto = textoListaCuentasWa(e.nombre, lista, e.prime, e.garantia, Date.now()); } } catch (x) { /* se usa el texto de siempre */ }
+      try { const e = window.__entregaCopia; if (e) { const lista = e.cuentas.map(r => { const o = parseCredencialObj(r); if (!o.claveAcceso && e.acceso) o.claveAcceso = e.acceso; return o; }); texto = textoListaCuentasWa(e.nombre, lista, e.prime, e.garantia, e.desdeMs || Date.now()); } } catch (x) { /* se usa el texto de siempre */ }
       navigator.clipboard.writeText(texto).then(() => mostrarToast('¡Cuentas copiadas!')).catch(() => mostrarTextoCopiable(texto));
     }
 
@@ -12187,14 +12200,17 @@
             ${!esNf && platExtra((cuentas || [])[i]) ? fila(prodInfo.esAmazon ? 'Prime' : 'Plataforma', platExtra((cuentas || [])[i])) : ''}
           </div>`;
         });
-        window.__entregaCopia = (!esNf && !Array.isArray(ex.partes) && lista.length > 1) ? { nombre: prodInfo.nombre, cuentas: cuentas || [], prime: !!acceso, garantia: prodInfo.tipoGarantia, acceso: acceso } : null;
+        window.__entregaCopia = (!esNf && !Array.isArray(ex.partes) && lista.length > 1) ? { nombre: prodInfo.nombre, cuentas: cuentas || [], prime: !!acceso, garantia: prodInfo.tipoGarantia, acceso: acceso, desdeMs: p634On() ? ex.desdeMs : 0 } : null;
         if (esNf) html += htmlGuiaNetflix(true);
         if (esNf) html += htmlAvisoNetflixDispositivo();
         html += htmlGarantiaPerfil696(garantiaPerfilProd696(prodInfo));   // 🆔 696
+        html += p781Html(cuentas, prodInfo, ex);   // 🔐 u206
         if (ex.combo && Array.isArray(ex.combo.cuentas) && ex.combo.cuentas.length) html += htmlEntregaCombo(ex.combo.cuentas, ex.combo.info || {}, fila);
         if (Array.isArray(ex.partes)) ex.partes.forEach(pt => { html += htmlEntregaCombo(pt.cuentas, pt.info || {}, fila, 'Incluido en tu combo'); });
         if (ex.bono && Array.isArray(ex.bono.cuentas) && ex.bono.cuentas.length) html += htmlEntregaCombo(ex.bono.cuentas, ex.bono.info || {}, fila, '👑 Regalo Dealer');
-        if (esEntregaPrime(prodInfo)) html += `<p class="text-[10px] text-gray-500 leading-snug px-1">ℹ️ Tienes hasta 30 días para pasar cada cuenta a tu propio correo.</p>`;
+        const l634 = p634Lineas(p634Lista(cuentas, prodInfo, ex));   // ✉️ u206
+        if (l634) html += l634.map(l => `<p data-p634 class="text-[11px] ${/^⚠️/.test(l) ? 'text-amber-200' : 'text-gray-300'} leading-snug px-1">${escaparHtml(l).replace(/\*([^*]+)\*/g, '<b>$1</b>')}</p>`).join('');
+        else if (esEntregaPrime(prodInfo)) html += `<p class="text-[10px] text-gray-500 leading-snug px-1">ℹ️ Tienes hasta 30 días para pasar cada cuenta a tu propio correo.</p>`;
         { const ind = String(prodInfo.indicacionesEntrega || (((catalogoUnificado || []).find(p => p.docId === (prodInfo.docId || prodInfo.productoId)) || {}).indicacionesEntrega) || '').trim();
           if (ind) html += `<div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40"><p class="text-[11px] font-black text-amber-200 mb-1">📋 Importante</p><p class="text-[11px] text-amber-100 whitespace-pre-line">${escaparHtml(ind.replace(/\*/g, ''))}</p></div>`; }
         cont.innerHTML = html;
@@ -12207,11 +12223,14 @@
     // Muestra la ventana de entrega: tarjetas + el mensaje completo para pegar
     function esEntregaPrime(p) { const n = String((p && (p.nombre || p.productoNombre)) || ''); return /prime/i.test(n) && !/free/i.test(n); }
     function mostrarEntregaCompleta(texto, cuentas, prodInfo, extras) {
-      if (esEntregaPrime(prodInfo) && String(texto || '').indexOf('30 días para pasar') === -1) texto = String(texto || '') + '\n\n_ℹ️ Tienes hasta 30 días para pasar cada cuenta a tu propio correo._';
+      const l634 = p634Lineas(p634Lista(cuentas, prodInfo, extras));   // ✉️ u206
+      if (l634) { if (l634.length) texto = String(texto || '') + '\n\n' + l634.map(l => /^ℹ️/.test(l) && l.indexOf('*') === -1 ? '_' + l + '_' : l).join('\n'); }
+      else if (esEntregaPrime(prodInfo) && String(texto || '').indexOf('30 días para pasar') === -1) texto = String(texto || '') + '\n\n_ℹ️ Tienes hasta 30 días para pasar cada cuenta a tu propio correo._';
       // 📲 Número de avisos y recordatorios (se configura en el panel → 💬 WhatsApp → 📲); una sola vez por entrega
       let lineaAv = ''; try { const L = ajustesGeneralesConfig.avisosLinea || {}; if (L.activa === true && L.numero) lineaAv = String(L.texto || '📲 Te avisamos desde {numero} (solo avisos). Guárdalo para recibir tus recordatorios.').replace(/\{numero\}/g, '+' + String(L.numero).replace(/\D/g, '')); } catch (e) { lineaAv = ''; }
       if (lineaAv && String(texto || '').indexOf(lineaAv) === -1) texto = String(texto || '') + '\n\n' + lineaAv;
       try { const pAv = document.getElementById('entregaAvisosLinea'); if (pAv) { pAv.textContent = lineaAv; pAv.classList.toggle('hidden', !lineaAv); } } catch (e) { /* nada */ }
+      texto = p781Una(texto);   // 🔐 u206
       textoEntregaActual = texto;
       document.getElementById('txtEntregaCredenciales').innerText = texto;
       pintarEntregaVisual(cuentas, prodInfo, extras);
@@ -21075,7 +21094,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u205b';
+    const VERSION_PAGINA = '2026-11-12u208';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
@@ -22085,7 +22104,10 @@
       }
       if (hayDom) t += `\n📩 *¿Te piden un código?* Míralo aquí al instante 👉 ${(opciones && opciones.enlaceAmz) || ('https://' + String((ajustesGeneralesConfig && ajustesGeneralesConfig.dominioTienda) || 'epicstreaming.vip').replace(/^https?:\/\//, '').replace(/\/.*$/, '') + '/codigo')}\n_Sirve para iniciar sesión y para cambiar la contraseña. Puedes compartirlo con tus clientes._`;
       const g = parseGarantia(tipoGarantia);
-      if (g) { const v = new Date(venceGarantia(desdeMs || Date.now(), g)); t += `\n🛡 Garantía: ${textoGarantia(tipoGarantia)} (hasta el ${String(v.getDate()).padStart(2, '0')}/${String(v.getMonth() + 1).padStart(2, '0')}/${v.getFullYear()})`; }
+      const f634 = p634Fecha({ nombre: nombre, tipoGarantia: tipoGarantia }, cuentas, desdeMs);   // ✉️ u206
+      if (f634) t += `\n🛡 Garantía: ${textoGarantia(tipoGarantia)} (hasta el ${f634.f})` + (f634.pasada ? '' : `\n_ℹ️ Después del ${f634.f} puedes pasar la cuenta a tu propio correo._\n⚠️ Si cambias el correo antes del ${f634.f}, pierdes la garantía.`);
+      else if (g) { const v = new Date(venceGarantia(desdeMs || Date.now(), g)); t += `\n🛡 Garantía: ${textoGarantia(tipoGarantia)} (hasta el ${String(v.getDate()).padStart(2, '0')}/${String(v.getMonth() + 1).padStart(2, '0')}/${v.getFullYear()})`; }
+      if (p781Es(nombre) && Date.now() - (desdeMs || Date.now()) < 86400000) t += '\n\n' + p781Txt(filas.length);   // 🔐 u206
       if (opciones && opciones.vip) t += `\n\n👑 Eres *cliente VIP* de EPIC STREAMING 🙌`;
       t += `\n🌐 ${typeof enlaceMk === 'function' ? enlaceMkUrl() : dominioActual()}`;
       return t;
@@ -23249,6 +23271,54 @@
         return `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-teal-500/10 border border-teal-400/30" data-disp714="${mio ? '1' : '0'}"><span class="text-[13px] leading-none mt-px">📺</span><div class="min-w-0"><p class="text-[11px] leading-snug text-teal-50 break-words">${cuerpo}</p><p class="text-[10px] leading-snug text-teal-200/70 mt-0.5">1 pantalla = 1 dispositivo.${mio ? ' Este es el tuyo.' : ''}</p></div></div>`;
       } catch (e) { return ''; }
     }
+    // 🔢 u207 · 783 (orden de Alex, 29-dic): el Dealer ve «Tu PIN es: ####» en cada pantalla alquilada y puede pedir «otro PIN automático» (2 por pantalla y mes). Todo pasa en el servidor (accion pin783):
+    //    aquí solo se pide y se pinta lo que diga alquileres/<id>.pin783 { uid, perfil, estado: curso|listo|fallo|revision, fin, mes, n }, que llega solo por el snapshot de siempre. Solo la tienda de Alex.
+    const P783_TOPE = 2; let p783On = { uid: '', on: null }, p783Win = null, p783Antes = {};
+    function p783Mio(a) { const x = a && a.pin783; return x && typeof x === 'object' && String(x.uid || '') === String(a.clienteUid || '') && String(x.perfil || '') === String(a.perfil || '').trim() ? x : null; }
+    function p783Usados(a) { const x = p783Mio(a); return x && x.mes === hoyNetflix().slice(0, 7) ? Math.max(0, Number(x.n) || 0) : 0; }
+    function p783Aplica(a, vencida) { return !window.EPIC_TIENDA && !!a && a.tipo === 'compartida' && a.estado === 'asignado' && !vencida && (esNetflixNf(a) || esDisneyNf(a)) && esDealerSesion(); }
+    function p783Preguntar() { const u = currentUser && currentUser.uid; if (!u || modoPruebaCliente || (p783On.uid === u && p783On.on !== null)) return; p783On = { uid: u, on: false };   // una sola vez por sesión: ¿está prendido en el servidor?
+      setTimeout(async () => { let r = null; try { r = await llamarBackend('pin783', { op: 'ver' }); } catch (e) { r = null; } if (!r) { setTimeout(() => { if (p783On.uid === u && !p783On.on) p783On.on = null; }, 60000); return; }
+        if (p783On.uid === u && r.ok && r.on) { p783On.on = true; p783Repintar(); } }, 0); }
+    function p783Repintar() { try { renderizarNetflixPerfil(); const v = document.getElementById('vistaNetflix'); if (v && !v.classList.contains('hidden')) renderizarNetflixCliente(); renderizarNetflixModal(); } catch (e) { console.warn(e); } }
+    function p783Txt(a) { const x = p783Mio(a) || {}, hace = Date.now() - (Date.parse(x.fin || '') || 0), pin = escaparHtml(a.pin || '—');
+      if (x.estado === 'curso') return ['text-sky-200', '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Cambiando tu PIN… Mientras termina, usa este.'];
+      if (x.estado === 'listo' && hace < 86400000) return ['text-emerald-300', '<i class="fa-solid fa-circle-check mr-1"></i>Cambio finalizado: este es tu nuevo PIN.'];
+      if (x.estado === 'fallo' && hace < 7200000) return ['text-amber-300', 'No pudimos cambiarlo ahora; tu PIN sigue siendo <b class="font-mono">' + pin + '</b>.'];
+      if (x.estado === 'revision') return ['text-amber-300', 'Estamos revisando este PIN. Si no te abre, escríbenos y te ayudamos.'];
+      return null; }
+    function htmlPin783(a, vencida) { try { if (!p783Aplica(a, vencida)) return ''; p783Preguntar();
+      const x = p783Mio(a) || {}, t = p783Txt(a), id = escaparJsAttr(a.id), quedan = Math.max(0, P783_TOPE - p783Usados(a)), on = p783On.on === true && !modoPruebaCliente, b = 'mt-2 w-full min-h-[40px] px-3 py-2 rounded-xl font-bold text-[11px] flex items-center justify-center gap-1.5 ';
+      return `<div data-pin783="${escaparHtml(a.id)}" class="mt-2 p-3 rounded-xl bg-yellow-400/10 border border-yellow-400/40"><p class="text-[12px] text-yellow-50">Tu PIN es: <b class="font-mono text-lg tracking-[0.25em] text-white align-middle ml-1 select-all">${escaparHtml(a.pin || '—')}</b></p>${t ? `<p class="text-[11px] mt-1 leading-snug ${t[0]}">${t[1]}</p>` : ''}`
+        + (!on ? '' : x.estado === 'curso' ? `<button type="button" onclick="p783Abrir('${id}')" class="${b}bg-gray-800 border border-gray-700 text-gray-100">Ver progreso</button>`
+          : quedan ? `<button type="button" onclick="p783Pedir('${id}')" class="${b}bg-yellow-400 hover:bg-yellow-300 text-black"><i class="fa-solid fa-rotate"></i> Cambiar por otro PIN automático</button><p class="text-[10px] text-yellow-100/70 mt-1.5 leading-snug">${quedan === 1 ? 'Te queda 1 cambio' : 'Te quedan ' + quedan + ' cambios'} este mes.</p>`
+          : `<p class="text-[11px] text-yellow-100/80 mt-2 leading-snug" data-tope783>Ya usaste los ${P783_TOPE} cambios de PIN de este mes en esta pantalla. El próximo mes puedes cambiarlo otra vez.</p>`) + '</div>'; } catch (e) { return ''; } }
+    // el recuadro de garantía de la tarjeta: solo donde sale el botón de cambiar dice «el PIN solo con el botón de arriba»; en lo demás, el texto 696 de siempre
+    function p783Garantia(a, bloque) { const t = garantiaPerfil696(plataformaNf(a)); if (!t || String(bloque || '').indexOf('p783Pedir(') === -1) return t;
+      return esDisneyNf(a) ? '⚠️ No cambies el nombre de tu perfil, y el PIN solo con el botón de arriba: si lo cambias en la aplicación, pierdes la garantía.' : 'Recuerda: el nombre de tu perfil no se cambia, y el PIN solo con el botón de arriba; si lo cambias en la aplicación, pierdes la garantía 🙏'; }
+    async function p783Pedir(id) { const a = (misAlquileres || []).find(x => x.id === id); if (!a || (p783Win && p783Win.enviando)) return;
+      if (!await confirmarModal('Le pondremos un PIN nuevo automático a «' + (a.perfil || 'tu perfil') + '» de ' + plataformaNf(a) + '. El PIN actual dejará de servir cuando termine. Tarda unos minutos.', { titulo: '¿Cambiar el PIN?', textoAceptar: 'Sí, cambiar' })) return;
+      if (p783Win && p783Win.enviando) return; const el = p783Win = { id: id, enviando: true, error: '', visto: true }; p783Pintar(); let r = null, sinRed = false;
+      try { r = await llamarBackend('pin783', { op: 'cambiar', id: id, usados: p783Usados(a) }); } catch (e) { sinRed = true; }
+      const enCurso = () => { const y = p783Mio((misAlquileres || []).find(z => z.id === id)); return !!y && y.estado === 'curso'; };
+      if (sinRed && !enCurso()) await new Promise(s => setTimeout(s, 6000));   // pudo haber llegado aunque la respuesta se perdiera: manda lo que diga la pantalla
+      el.enviando = false; if (sinRed ? !enCurso() : !(r && r.ok)) el.error = (r && r.error) || 'No pudimos pedir el cambio. Revisa tu internet e intenta de nuevo.'; else el.espera = Date.now();
+      p783Pintar(); if (el.espera) setTimeout(p783Pintar, 20000); }
+    function p783Abrir(id) { p783Win = { id: id, error: '' }; p783Pintar(); }
+    function p783Cerrar() { const m = document.getElementById('modalPin783'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } if (p783Win) { if (p783Win.enviando) p783Win.oculta = true; else p783Win = null; } }
+    function p783Pintar() { const w = p783Win; if (!w || w.oculta) return; const a = (misAlquileres || []).find(x => x.id === w.id); let m = document.getElementById('modalPin783'); if (!a) return p783Cerrar();
+      if (!m) { m = document.createElement('div'); m.id = 'modalPin783'; m.className = 'hidden'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Cambio de PIN'); m.style.cssText = 'position:fixed;inset:0;z-index:8000;display:none;align-items:center;justify-content:center;background:rgba(3,7,18,.82);padding:1.25rem';
+        m.innerHTML = '<style>@keyframes p783b{0%{left:-40%}100%{left:100%}}#modalPin783 .p783b{position:absolute;top:0;bottom:0;width:40%;border-radius:99px;background:#facc15;animation:p783b 1.4s linear infinite}@media (prefers-reduced-motion:reduce){#modalPin783 .p783b{animation-duration:6s}}</style><div id="p783Caja" aria-live="polite" class="w-full max-w-xs text-center bg-gray-900 border border-gray-700 rounded-2xl p-5"></div>';
+        m.addEventListener('click', e => { if (e.target === m) p783Cerrar(); }); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.classList.contains('hidden')) p783Cerrar(); }); document.body.appendChild(m); }
+      const x = p783Mio(a) || {}, pin = escaparHtml(a.pin || '—'), quien = `<p class="text-[11px] text-gray-400 mt-0.5">${escaparHtml(plataformaNf(a))} · ${escaparHtml(a.perfil || '')}</p>`, bt = (t) => `<button type="button" onclick="p783Cerrar()" class="mt-4 w-full min-h-[44px] rounded-xl bg-gray-800 border border-gray-700 text-gray-100 font-bold text-xs">${t}</button>`, ti = (t) => `<p class="font-black text-white text-base">${t}</p>${quien}`;
+      const va = !w.error && (w.enviando || x.estado === 'curso' || (w.espera && Date.now() - w.espera < 20000 && !(Date.parse(x.fin || '') > w.espera - 5000)));   // recién aceptado: el snapshot puede tardar un momento
+      document.getElementById('p783Caja').innerHTML = va ? ti('Cambiando tu PIN…') + `<div class="relative h-2 rounded-full bg-gray-800 overflow-hidden mt-4"><span class="p783b"></span></div><p class="text-[12px] text-gray-300 mt-3 leading-relaxed">Suele tardar unos minutos. Puedes cerrar esta ventana o la página: el cambio sigue solo.</p>` + bt('Cerrar')
+        : w.error ? ti('No se pudo cambiar') + `<p class="text-[12px] text-amber-200 mt-3 leading-relaxed">${escaparHtml(w.error)}</p>${x.estado === 'revision' ? '' : `<p class="text-[12px] text-gray-300 mt-2">Tu PIN sigue siendo <b class="font-mono text-white tracking-widest">${pin}</b></p>`}` + bt('Entendido')
+        : x.estado === 'listo' ? ti('Finalizado') + `<p class="text-[12px] text-gray-300 mt-4">Tu nuevo PIN es</p><p class="font-mono font-black text-4xl tracking-[0.25em] text-yellow-300 mt-1 pl-[0.25em] select-all">${pin}</p><button type="button" onclick="copiarTexto('${escaparJsAttr(a.pin || '')}',this,'PIN copiado')" class="mt-4 w-full min-h-[44px] rounded-xl bg-yellow-400 text-black font-black text-xs">Copiar PIN</button>` + bt('Listo').replace('mt-4', 'mt-2')
+        : x.estado === 'revision' ? ti('Estamos revisando tu PIN') + `<p class="text-[12px] text-gray-300 mt-3 leading-relaxed">El cambio no quedó confirmado y no te descontamos ninguno. Prueba con <b class="font-mono text-white tracking-widest">${pin}</b>; si no te abre, escríbenos y te ayudamos.</p>` + bt('Entendido')
+        : ti('No pudimos cambiarlo ahora') + `<p class="text-[12px] text-gray-300 mt-3 leading-relaxed">Tu PIN sigue siendo <b class="font-mono text-white tracking-widest">${pin}</b>. Este intento no cuenta: puedes probar de nuevo más tarde.</p>` + bt('Entendido');
+      m.classList.remove('hidden'); m.style.display = 'flex'; }
+    function p783Novedad() { try { if (window.EPIC_TIENDA) return; const abierta = p783Win && !p783Win.oculta ? p783Win.id : ''; (misAlquileres || []).forEach(a => { const x = p783Mio(a), e = x ? String(x.estado || '') : ''; if (p783Antes[a.id] === 'curso' && e === 'listo' && abierta !== a.id && esDealerSesion()) mostrarToast('Finalizado: ya tienes el PIN nuevo de «' + (a.perfil || 'tu perfil') + '» en su tarjeta.'); p783Antes[a.id] = e; }); p783Pintar(); } catch (e) { console.warn(e); } }
     function htmlAvisoNetflixDispositivo() {
       return `<div class="mt-2 flex items-start gap-2 px-2.5 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30"><i class="fa-solid fa-mobile-screen-button text-amber-300 text-[12px] mt-0.5"></i><p class="text-[10.5px] leading-snug text-amber-100/90"><b class="text-amber-200">Uso exclusivo en 1 dispositivo.</b> Si el perfil se usa en más de un dispositivo a la vez, se puede perder el acceso.</p></div>`;
     }
@@ -32524,7 +32594,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
     // 📶 Dos servidores: el de la PÁGINA (su propio cupo de Google) y el de CORREO (codigos@: lee pagos y códigos).
     // Las acciones que necesitan el correo van al servidor de correo; el resto, al de la página. Sin el segundo, todo va al único que haya.
     const ACCIONES_SERVIDOR_CORREO = new Set(['mary_probador', 'mary_rescate', 'mary_volantes', 'mary_encargo', 'luisa', 'mary_vistos', 'mary_probar', 'mary_reporte', 'mary_banner', 'codigos_sin_subir', 'saldo_regla_desde', 'otp', 'recarga_crear', 'recarga_binance_crear', 'recarga_cancelar', 'recarga_verificar', 'recarga_diagnostico', 'recarga_comprobante', 'pago_reportar', 'prov_correos', 'prov_comprobar', 'codigo_dominio', 'amz_otp', 'amz_otp_link', 'amz_salud', 'amz_revisada', 'amz_enlace_crear', 'codigo_enlace_obtener', 'salud', 'cupo', 'saldo_vence_resumen', 'saldo_vence_revertir', 'embudo_registro', 'embudo_registro_ver', 'wa_codigo', 'wa_codigo_admin', 'binance_tasa', 'wa_grupos_log', 'wa_seguimiento_ahora']);   // tg_revisar va al servidor de la página: ahí se revisan los botones de Telegram
-    const ACCIONES_VPS = new Set(['comprar', 'preorden_crear', 'renovar', 'renovar_compra', 'ticket_crear', 'recarga_comprobante', 'recarga_crear', 'recarga_cancelar', 'prov_correos', 'prov_hoy', 'tienda_aprobar', 'tienda_crear', 'alq_renovado_aviso', 'cred_cobrar', 'credito_deuda', 'recarga_wompi_crear', 'recarga_wompi_verificar']);   // ⚡ lo que hace el servidor del VPS (1.23+): compras, renovaciones, reportes, comprobantes y el generador de correos
+    const ACCIONES_VPS = new Set(['pin783', 'comprar', 'preorden_crear', 'renovar', 'renovar_compra', 'ticket_crear', 'recarga_comprobante', 'recarga_crear', 'recarga_cancelar', 'prov_correos', 'prov_hoy', 'tienda_aprobar', 'tienda_crear', 'alq_renovado_aviso', 'cred_cobrar', 'credito_deuda', 'recarga_wompi_crear', 'recarga_wompi_verificar']);   // ⚡ lo que hace el servidor del VPS (1.23+): compras, renovaciones, reportes, comprobantes y el generador de correos
     const OPS_CORREOS_GOOGLE = new Set(['codigo', 'revisar_bienvenidas', 'refrescar']);   // estas leen el Gmail de codigos@: siempre en Google
     function urlVps(accion, datos) { const v = String((ajustesGeneralesConfig && ajustesGeneralesConfig.vpsUrl) || '').trim().replace(/\/+$/, ''); if (!v || window.__vpsCaido || !ACCIONES_VPS.has(String(accion || ''))) return '';
       if (accion === 'prov_correos' && OPS_CORREOS_GOOGLE.has(String((datos || {}).op || ''))) return ''; return v + '/api'; }
@@ -33180,6 +33250,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
           if (modoPruebaCliente && respaldoRealSim) { respaldoRealSim.alquileres = reales; return; }
           misAlquileres = reales;
           actualizarBotonNetflixNav();
+          p783Novedad();   // 🔢 u207
           try { pintarPerfilVentas(); } catch (e) { /* nada */ }
           const v = document.getElementById('vistaNetflix');
           if (v && !v.classList.contains('hidden')) renderizarNetflixCliente();
@@ -33250,6 +33321,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
         ? `<button id="btnRenovarNf_${ambito}_${id}" onclick="renovarNetflix('${id}','${ambito}')" class="${vencida ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700'} font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition"><i class="fa-solid fa-rotate"></i> Renovar por ${escaparHtml(formatoCOP(precio))}</button>`
         : `<div class="col-span-2 text-[11px] text-gray-400 text-center py-2">La renovación en línea no está disponible para esta cuenta. Escríbenos por soporte.</div>`;
 
+      const pin783 = htmlPin783(a, vencida);   // 🔢 u207
       const dsnC = esDisneyNf(a);
       const botonOtp = `<button id="btnOtpNf_${ambito}_${id}" onclick="pedirCodigoNetflix('${id}','${ambito}')" ${vencida ? 'disabled' : ''} class="${vencida ? 'bg-gray-800 text-gray-500 cursor-not-allowed' : (dsnC ? 'bg-gradient-to-br from-cyan-400 to-blue-700 hover:brightness-110 text-white' : 'bg-emerald-500 hover:bg-emerald-400 text-black')} font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition"><i class="fa-solid ${vencida ? 'fa-lock' : 'fa-key'}"></i> ${vencida ? 'Códigos bloqueados' : 'Ver código'}</button>`;
 
@@ -33260,7 +33332,8 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
             <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${st.chip}">${st.txt}</span>
           </div>
           <p class="font-mono text-xs text-white mt-2 break-all select-all">${escaparHtml(a.correo)}</p>
-          ${a.tipo === 'compartida' ? `<div class="mt-2 p-2.5 bg-sky-500/10 border border-sky-500/30 rounded-lg text-[11px] text-sky-200"><i class="fa-solid fa-user-group mr-1"></i> Cuenta compartida · Tu perfil: <b>${escaparHtml(a.perfil || '—')}</b>${(!vencida && a.pin) ? ` · PIN: <b class="font-mono tracking-widest text-white">${escaparHtml(a.pin)}</b>` : ''}</div>` : ''}
+          ${a.tipo === 'compartida' ? `<div class="mt-2 p-2.5 bg-sky-500/10 border border-sky-500/30 rounded-lg text-[11px] text-sky-200"><i class="fa-solid fa-user-group mr-1"></i> Cuenta compartida · Tu perfil: <b>${escaparHtml(a.perfil || '—')}</b>${(!vencida && a.pin && !pin783) ? ` · PIN: <b class="font-mono tracking-widest text-white">${escaparHtml(a.pin)}</b>` : ''}</div>` : ''}
+          ${pin783}
           ${htmlDispositivo714(a, vencida)}
           <div class="flex items-baseline gap-2 mt-2">
             <span class="text-2xl font-black text-white">${grande}</span>
@@ -33273,7 +33346,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
             ? `<div class="grid grid-cols-2 gap-2 mt-3">${botonOtp}${botonRenovar}</div>${vencida ? '' : `<button type="button" onclick="abrirEnlaceCodigo('${id}')" class="mt-2 w-full py-2 rounded-xl ${dsnC ? 'bg-blue-950 hover:bg-blue-900 border border-blue-800' : 'bg-gray-800 hover:bg-gray-700 border border-gray-700'} text-gray-200 font-bold text-[11px] flex items-center justify-center gap-1.5"><i class="fa-solid fa-link ${dsnC ? 'text-sky-400' : 'text-red-400'}"></i> Enlace para ver el código (compártelo con quien ve)</button>`}`
             : `<div class="mt-3">${botonRenovar}</div>`}
           <div id="resNf_${ambito}_${id}" class="mt-3"></div>
-        ${esNetflixNf(a) ? htmlAvisoNetflixDispositivo() : ''}${a && a.tipo === 'compartida' ? htmlGarantiaPerfil696(garantiaPerfil696(plataformaNf(a))) : ''}${htmlDealerEnAlquiler(a)}</div>`;
+        ${esNetflixNf(a) ? htmlAvisoNetflixDispositivo() : ''}${a && a.tipo === 'compartida' ? htmlGarantiaPerfil696(p783Garantia(a, pin783)) : ''}${htmlDealerEnAlquiler(a)}</div>`;
     }
 
     // ==================== CUENTAS COMPARTIDAS, "NO RENOVÓ" Y NETFLIX EN LA TIENDA ====================
