@@ -4428,6 +4428,15 @@
           </div>
         </div>
 
+          <div id="nuevoProdStockCaja" class="p-3 rounded-xl bg-sky-500/5 border border-sky-500/30 space-y-2">
+            <label for="nuevoProdStockDe" class="block"><span class="block text-xs font-bold text-white"><i class="fa-solid fa-arrows-rotate text-sky-400 mr-1"></i> Tomar stock de otro producto</span><span class="block text-[11px] text-gray-400">Este producto vende las cuentas que tienes en otro, pero con su propio nombre, precio y garantía.</span></label>
+            <select id="nuevoProdStockDe" onchange="actualizarVistaStockCompartido('nuevoProd')" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"></select>
+            <div id="nuevoProdStockModoCaja" class="hidden space-y-1.5">
+              <label class="flex items-start gap-2 text-[11px] text-gray-200 cursor-pointer"><input type="radio" name="nuevoProdStockModo" value="respaldo" checked onchange="actualizarVistaStockCompartido('nuevoProd')" class="accent-sky-500 mt-0.5"><span><b>Solo cuando se le acabe su stock</b></span></label>
+              <label class="flex items-start gap-2 text-[11px] text-gray-200 cursor-pointer"><input type="radio" name="nuevoProdStockModo" value="compartido" onchange="actualizarVistaStockCompartido('nuevoProd')" class="accent-sky-500 mt-0.5"><span><b>Siempre del otro producto</b></span></label>
+              <p id="nuevoProdStockNota" class="text-[10px] text-sky-200 leading-snug"></p>
+            </div>
+          </div>
         <p id="nuevoProdQVPie" class="text-xs font-bold text-center"></p>
         <div class="flex gap-2 pt-2">
           <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-bold py-2.5 rounded-xl text-xs transition">Guardar Producto</button>
@@ -4578,7 +4587,7 @@
           </div>
           <button type="button" id="editProdBtnCombo" onclick="const id=document.getElementById('editProdDocId').value;cerrarModalEditarProducto();abrirModalCombo(id)" class="hidden w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs"><i class="fa-solid fa-gift mr-1"></i> Cambiar productos y precio del combo</button>
           <div id="editProdStockCaja" class="p-3 rounded-xl bg-sky-500/5 border border-sky-500/30 space-y-2">
-            <label for="editProdStockDe" class="block"><span class="block text-xs font-bold text-white"><i class="fa-solid fa-arrows-rotate text-sky-400 mr-1"></i> Tomar stock de otro producto</span><span class="block text-[10px] text-gray-400">Para vender las cuentas de otro producto con este nombre y precio.</span></label>
+            <label for="editProdStockDe" class="block"><span class="block text-xs font-bold text-white"><i class="fa-solid fa-arrows-rotate text-sky-400 mr-1"></i> Tomar stock de otro producto</span><span class="block text-[11px] text-gray-400">Este producto vende las cuentas que tienes en otro, pero con su propio nombre, precio y garantía.</span></label>
             <select id="editProdStockDe" onchange="actualizarVistaStockCompartido()" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"></select>
             <div id="editProdStockModoCaja" class="hidden space-y-1.5">
               <label class="flex items-start gap-2 text-[11px] text-gray-200 cursor-pointer"><input type="radio" name="editProdStockModo" value="respaldo" onchange="actualizarVistaStockCompartido()" class="accent-sky-500 mt-0.5"><span><b>Solo cuando se le acabe su stock</b></span></label>
@@ -10159,6 +10168,7 @@
       m.classList.remove('hidden');
       m.style.display = 'flex';
       qvAbrir('nuevoProd', null);   // 👥 u212
+      { const s = document.getElementById('nuevoProdStockDe'), v = s.value; poblarOpcionesStockCompartido('', 'nuevoProd'); s.value = v; if (s.value !== v) s.value = ''; actualizarVistaStockCompartido('nuevoProd'); }   // 🔄 u213
     }
     function cerrarModalNuevoProducto() {
       const m = document.getElementById('modalNuevoProducto');
@@ -11203,10 +11213,12 @@
         categoria = nuevaCat;
       }
 
-      const idGenerado = 'prod_' + Date.now();
+      const stockDe = String(document.getElementById('nuevoProdStockDe').value || ''), stockModo = (document.querySelector('input[name="nuevoProdStockModo"]:checked') || {}).value === 'compartido' ? 'compartido' : 'respaldo';   // 🔄 u213
+      if (stockDe) { const tiene = await servidorTiene('stock_compartido'); if (tiene !== true) { alert('No pude comprobar en el servidor la opción «Tomar stock de otro producto». No guardé nada: inténtalo de nuevo en un momento.'); return; } }
+      const qv0 = qvEst.nuevoProd || {}, idGenerado = qv0.id = qv0.id || 'prod_' + Date.now();   // 👥 u213: si el guardado falló a medias, se reintenta sobre el MISMO producto
 
       try {
-        await qvGuardar('nuevoProd', idGenerado, {   // 👥 u212: producto y permisos en el mismo lote
+        await qvFresca('nuevoProd'); await qvGuardar('nuevoProd', idGenerado, {   // 👥 u212: producto y permisos en el mismo lote
           nombre: nombre,
           categoria: categoria,
           descripcion: desc,
@@ -11214,7 +11226,7 @@
           minCompra: minCompra,
           stock: 0,
           activo: true,
-          esVip: esVip, soloElegidos: esVip,
+          esVip: esVip, soloElegidos: esVip, ...(stockDe ? { stockDe, stockModo } : {}),
           tipoGarantia: tipoGarantia, garantiaInicio: 'compra', linkCodigos: linkCodigosDesdeUI('nuevoProd'),
           ...encargoDesdeUI('nuevoProd'), ...tarjetaDesdeUI('nuevoProd'), ...duracionDesdeUI('nuevoProd'),
           imagenUrl: imagenNuevoProductoBase64Temporal || '',
@@ -11233,7 +11245,7 @@
         document.getElementById('nuevoProdPrecio').value = '';
         document.getElementById('nuevoProdMinimo').value = '5';
         document.getElementById('inputNuevaCatTexto').value = '';
-        qvLimpiar('nuevoProd');
+        qvLimpiar('nuevoProd'); document.getElementById('nuevoProdStockDe').value = ''; document.querySelector('input[name="nuevoProdStockModo"][value="respaldo"]').checked = true;
         document.getElementById('nuevoProdTipoGarantia').value = ''; garantiaHaciaUI('nuevoProd', '', 'compra'); encargoHaciaUI('nuevoProd', null); tarjetaHaciaUI('nuevoProd', null); duracionHaciaUI('nuevoProd', null);
         selectCat.value = 'Streaming';
         alternarCampoNuevaCat();
@@ -11598,14 +11610,19 @@
     function qvEtiqueta(p) { if (!esProductoVip(p)) return ''; const L = qvVen(p), t = !L ? 'VIP' : (L.length ? 'Solo ' + L.length + (L.length === 1 ? ' cliente' : ' clientes') : 'Nadie lo ve');
       return `<span title="${escaparHtml(L ? L.map(qvNombre).join(', ') : '')}" class="inline-block px-1.5 py-0.5 rounded text-[10px] font-black border ${L && !L.length ? 'bg-red-500/10 text-red-300 border-red-500/40' : 'bg-yellow-500/10 text-yellow-300 border-yellow-500/40'}">🔒 ${t}</span>`; }
     async function qvCargar() { if (qvCargando || !(esAdminSesionActual() || esModeradorSesion())) return; qvCargando = true;
-      try { const s = await db.collection('usuarios').get(), L = []; s.forEach(d => L.push(Object.assign({ uid: d.id }, d.data() || {}))); qvLista0 = L; qvLlego(); } catch (e) { console.warn('Clientes:', e); Object.keys(qvEst).forEach(k => { qvEst[k].error = true; qvPintar(k); }); } finally { qvCargando = false; } }
+      try { const s = await db.collection('usuarios').get(), L = []; s.forEach(d => L.push(Object.assign({ uid: d.id }, d.data() || {}))); qvLista0 = L; if (window.usuariosAdminLista) window.usuariosAdminLista = L; qvLlego(); return true; } catch (e) { console.warn('Clientes:', e); Object.keys(qvEst).forEach(k => { qvEst[k].error = true; qvPintar(k); }); } finally { qvCargando = false; } }
     function qvLlego() { try { Object.keys(qvEst).forEach(k => { if (!qvEst[k].tocado) qvPartir(k); qvPintar(k); });
         const f = catalogoUnificado.filter(esProductoVip).map(p => p.docId + (qvVen(p) || []).map(u => u.uid).join()).join('|'); if (f !== qvFirma) { qvFirma = f; setTimeout(renderizarAdminProductos, 0); } } catch (e) { console.warn(e); } }
     // Lo que tiene hoy el producto
     function qvPartir(k) { const st = qvEst[k], p = st.p, L = qvGente(); st.sel = new Map(); st.listo = !!L; st.casilla = !!p && esProductoVip(p);
-      if (p && st.casilla && L) { const ids = qvIds(p); L.forEach(u => { if (u.archivado !== true && !esCorreoAdmin(u.email) && qvHay(u.productos_permitidos, ids)) st.sel.set(u.uid, u); }); } }
-    function qvAbrir(k, prod) { if (!prod && qvEst[k]) { qvPintar(k); if (!qvGente()) qvCargar(); return; }   // crear: si cerraste la ventana sin guardar, lo elegido sigue ahí (como los demás datos)
-      qvEst[k] = { p: prod, sel: new Map(), casilla: false, tocado: false }; const b = document.getElementById(k + 'QVBusca'); if (b) b.value = ''; qvPartir(k); qvPintar(k); if (!qvGente()) qvCargar(); }
+      if (p && st.casilla && L) { const ids = qvIds(p); L.forEach(u => { if (u.archivado !== true && !esCorreoAdmin(u.email) && qvHay(u.productos_permitidos, ids)) st.sel.set(u.uid, u); }); }
+      st.base = L ? new Set(st.sel.keys()) : null; }
+    function qvAbrir(k, prod) { if (!prod && qvEst[k]) { qvPintar(k); qvCargar(); return; }   // crear: si cerraste la ventana sin guardar, lo elegido sigue ahí (como los demás datos)
+      qvEst[k] = { p: prod, sel: new Map(), casilla: false, tocado: false }; const b = document.getElementById(k + 'QVBusca'); if (b) b.value = ''; qvPartir(k); qvPintar(k); qvCargar(); }
+    // 👥 u213: antes de guardar se vuelve a leer a los clientes; lo que otro equipo haya cambiado mientras tanto no se pisa
+    async function qvFresca(k) { const st = qvEst[k]; if (!st || (!st.tocado && !(st.p && st.p.soloElegidos === true) && !qvRestringe(k))) return; const antes = st.base;
+      while (qvCargando) await new Promise(r => setTimeout(r, 60)); if (await qvCargar() !== true) throw new Error('no pude leer tus clientes, así que no guardé nada. Revisa tu internet e inténtalo de nuevo.');
+      const L = qvGente(); if (st.p && st.tocado && antes) { const ids = qvIds(st.p); if (esProductoVip(st.p)) L.forEach(u => { if (u.archivado === true || esCorreoAdmin(u.email)) return; const P = qvHay(u.productos_permitidos, ids); if (P && !antes.has(u.uid)) st.sel.set(u.uid, u); if (!P && antes.has(u.uid)) st.sel.delete(u.uid); }); st.base = new Set(L.filter(u => qvHay(u.productos_permitidos, ids)).map(u => u.uid)); qvPintar(k); } }   // la base queda al día: un segundo intento no repite ni deshace nada
     function qvLimpiar(k) { delete qvEst[k]; const b = document.getElementById(k + 'QVBusca'); if (b) b.value = ''; document.getElementById(k + 'QVLista').innerHTML = ''; }
     function qvRestringe(k) { const st = qvEst[k]; return !!st && (st.sel.size > 0 || st.casilla || qvFijo(st.p)); }
     function qvCasilla(k) { const st = qvEst[k]; if (!st) return; st.casilla = document.getElementById(k === 'nuevoProd' ? 'nuevoProdEsVip' : 'editProdVip').checked; st.tocado = true; qvPintar(k); }
@@ -11613,7 +11630,8 @@
       if (st.sel.has(uid)) { st.sel.delete(uid); if (!st.sel.size) st.casilla = false; } else st.sel.set(uid, u); qvPintar(k); }
     function qvSoloEstos(k) { qvEst[k].tocado = true; qvPintar(k); }
     // VIP de antes sin tocar: cuántos clientes «normales» lo ven además de los elegidos
-    function qvOtros(st) { const p = st.p; if (!p || !st.casilla || st.tocado || !st.listo || p.soloElegidos === true) return 0; const ids = qvIds(p); return qvGente().filter(u => u.archivado !== true && !st.sel.has(u.uid) && qvNormalLoVe(u, ids)).length; }
+    function qvOtros(st) { return st.tocado ? 0 : qvNormales(st); }
+    function qvNormales(st) { const p = st.p; if (!p || !esProductoVip(p) || !qvGente() || p.soloElegidos === true) return 0; const ids = qvIds(p); return qvGente().filter(u => u.archivado !== true && !st.sel.has(u.uid) && qvNormalLoVe(u, ids)).length; }
     function qvResultado(k) { const st = qvEst[k] || { sel: new Map() }, N = Array.from(st.sel.values()).map(qvNombre);
       if (st.p && !st.listo) return { t: st.casilla ? 'Solo lo ven algunos clientes' : 'Lo verán todos', c: 'text-gray-200 bg-gray-800' };
       const ot = qvOtros(st); if (ot) return { t: 'Hoy lo ' + (N.length + ot === 1 ? 've 1 cliente' : 'ven ' + (N.length + ot) + ' clientes'), c: 'text-yellow-200 bg-yellow-500/15' };
@@ -11624,7 +11642,7 @@
       $('QVSel').innerHTML = Array.from(st.sel.values()).map(u => `<button type="button" onclick="qvPoner('${k}','${escaparJsAttr(u.uid)}')" aria-label="Quitar a ${escaparHtml(qvNombre(u))}" class="max-w-full inline-flex items-center gap-2 pl-3 pr-2 py-2 rounded-xl bg-yellow-400 text-black text-left"><span class="min-w-0"><span class="block text-xs font-black truncate">${escaparHtml(qvNombre(u))}</span><span class="block text-[10px] font-bold opacity-75 truncate">${escaparHtml(qvDato(u))}</span></span><b class="shrink-0 text-base leading-none">✕</b></button>`).join('');
       const c = document.getElementById(k === 'nuevoProd' ? 'nuevoProdEsVip' : 'editProdVip'), fila = $('QVFila'); c.checked = qvRestringe(k); c.disabled = !!p && !st.listo; fila.classList.toggle('hidden', st.sel.size > 0 || qvFijo(p)); fila.classList.toggle('flex', !(st.sel.size > 0 || qvFijo(p)));
       const otros = qvOtros(st), nota = $('QVNota');
-      nota.innerHTML = st.error && !qvGente() ? 'No pude cargar tus clientes. Revisa tu internet y vuelve a abrir esta ventana.' : otros ? `Además de los de arriba, lo ${otros === 1 ? 've 1 cliente «normal»' : 'ven tus ' + otros + ' clientes «normales»'} (ven todos los VIP). <button type="button" onclick="qvSoloEstos('${k}')" class="font-black underline py-1">Que lo vean solo los de arriba</button>` : (qvFijo(p) && !st.sel.size ? 'Este producto es exclusivo siempre: sin clientes, no lo ve nadie.' : '');
+      nota.innerHTML = st.error && !qvGente() ? 'No pude cargar tus clientes. Revisa tu internet y vuelve a abrir esta ventana.' : otros ? `Además de los de arriba, lo ${otros === 1 ? 've 1 cliente «normal»' : 'ven tus ' + otros + ' clientes «normales»'} (ven todos los VIP). <button type="button" onclick="qvSoloEstos('${k}')" class="font-black underline py-1">Que lo vean solo los de arriba</button>` : st.tocado && qvNormales(st) && qvRestringe(k) ? `⚠️ Al guardar, ${qvNormales(st) === 1 ? '1 cliente «normal» que hoy lo ve deja' : qvNormales(st) + ' clientes «normales» que hoy lo ven dejan'} de verlo. Si alguno debe seguir, elígelo arriba.` : (qvFijo(p) && !st.sel.size ? 'Este producto es exclusivo siempre: sin clientes, no lo ve nadie.' : '');
       nota.classList.toggle('hidden', !nota.innerHTML); qvBuscar(k); }
     function qvBuscar(k) { const st = qvEst[k], c = document.getElementById(k + 'QVLista'), L = qvGente(), crudo = String(document.getElementById(k + 'QVBusca').value || '').trim(), q = normalizarBusqueda(crudo), dig = crudo.replace(/\D/g, ''); if (!st) return;
       if (q.length < 2) { c.innerHTML = ''; return; } if (!L) { c.innerHTML = '<p class="text-xs text-gray-400 px-1">Cargando tus clientes…</p>'; return; }
@@ -11633,31 +11651,35 @@
         + (H.length > 20 ? `<p class="text-xs text-gray-400 px-1">Hay ${H.length - 20} más: escribe algo más exacto.</p>` : '') || '<p class="text-xs text-gray-400 px-1">No encontré a nadie con eso.</p>'; }
     async function qvConfirma(k) { const st = qvEst[k]; if (!st || !st.tocado || !st.p) return true; const antes = esProductoVip(st.p), ahora = qvRestringe(k);
       if (antes && !ahora) return confirmarModal(`⚠️ "${st.p.nombre}" lo van a ver TODOS los clientes.\n\nHoy solo lo ven los que elegiste. ¿Abrirlo a todos?`, { tipo: 'peligro', textoAceptar: 'Sí, que lo vean todos' });
+      if (antes && ahora && qvNormales(st)) { const q = qvNormales(st); return confirmarModal(`"${st.p.nombre}" hoy también lo ${q === 1 ? 've 1 cliente «normal»' : 'ven ' + q + ' clientes «normales»'}.\n\nAl guardar ${q === 1 ? 'deja' : 'dejan'} de verlo. ${qvResultado(k).t}. ¿Seguro?`, { tipo: 'pregunta', textoAceptar: 'Sí, solo los elegidos' }); }
       if (!antes && ahora) return confirmarModal(`"${st.p.nombre}" hoy lo ven todos.\n\n${qvResultado(k).t}. Los demás dejan de verlo. ¿Seguro?`, { tipo: 'pregunta', textoAceptar: 'Sí, cambiarlo' });
       return true; }
     // Qué cambia en la ficha de un cliente (null = nada)
-    function qvCambio(u, id, ids, sel, restr, eraPublico) { const F = firebase.firestore.FieldValue, c = {}, P = qvHay(u.productos_permitidos, ids), B = qvHay(u.productos_bloqueados, ids), M = qvHay(u.qvPermiso, [id]), K = qvHay(u.qvBloq, [id]);
+    function qvCambio(u, id, ids, sel, restr, eraPublico) { const F = firebase.firestore.FieldValue, c = {}, P = qvHay(u.productos_permitidos, ids), B = qvHay(u.productos_bloqueados, ids), M = qvHay(u.qvPermiso, [id]), K = qvHay(u.qvBloq, [id]), H = qvHay(u.qvMano, [id]);   // H: bloqueo puesto a mano que se levantó al elegirlo (u213)
       const pon = (campo, si) => { c[campo] = si ? F.arrayUnion(id) : F.arrayRemove(...ids); };
       if (restr) { if (sel && !P) pon('productos_permitidos', true); if (!sel && P) pon('productos_permitidos', false); if (eraPublico && P && !M) pon('qvPermiso', true);
-        if (sel && B) pon('productos_bloqueados', false); if (sel && K) pon('qvBloq', false); if (!sel && u.tipoCuenta === 'normal' && !B) { pon('productos_bloqueados', true); pon('qvBloq', true); } }
-      else { if (P && !M) pon('productos_permitidos', false); if (!P && M) pon('productos_permitidos', true); if (M) pon('qvPermiso', false); if (K) { pon('productos_bloqueados', false); pon('qvBloq', false); } }
+        if (sel && B) pon('productos_bloqueados', false); if (sel && K) pon('qvBloq', false); if (sel && B && !K) pon('qvMano', true);
+        if (!sel && H) { if (!B) pon('productos_bloqueados', true); pon('qvMano', false); } else if (!sel && u.tipoCuenta === 'normal' && !B) { pon('productos_bloqueados', true); pon('qvBloq', true); } }
+      else { if (P && !M) pon('productos_permitidos', false); if (!P && M) pon('productos_permitidos', true); if (M) pon('qvPermiso', false); if (K) { pon('productos_bloqueados', false); pon('qvBloq', false); } if (H) { pon('productos_bloqueados', true); pon('qvMano', false); } }
       return Object.keys(c).length ? c : null; }
     // Producto + permisos en UN lote: o queda todo, o no queda nada (nunca visible para todos mientras se dan los permisos)
     async function qvGuardar(k, id, datos, mezclar) { const st = qvEst[k], ref = db.collection('inventario').doc(id), guarda = l => mezclar ? l.set(ref, datos, { merge: true }) : l.set(ref, datos);
-      if (!st || (mezclar && !st.tocado) || (!mezclar && !qvRestringe(k))) { const l0 = db.batch(); guarda(l0); await l0.commit(); return; }
+      if (!st || (mezclar && !st.tocado && st.p.soloElegidos !== true) || (!mezclar && !qvRestringe(k) && !st.medias)) {   /* u213: un «solo elegidos» repasa siempre sus bloqueos */ const l0 = db.batch(); guarda(l0); await l0.commit(); return; }
       const L = qvGente(); if (!L) throw new Error('todavía no cargan tus clientes: no guardé nada. Espera un momento e inténtalo de nuevo.');
       const restr = qvRestringe(k), ids = st.p ? qvIds(st.p).concat(id).filter((x, i, a) => a.indexOf(x) === i) : [id], publico = !st.p || !esProductoVip(st.p); if (mezclar) { datos.esVip = restr; datos.soloElegidos = restr; }
-      const C = L.map(u => ({ u, c: esCorreoAdmin(u.email) ? null : qvCambio(u, id, ids, st.sel.has(u.uid), restr, !!st.p && publico) })).filter(x => x.c).sort((a, b) => st.sel.has(b.u.uid) - st.sel.has(a.u.uid));
+      const sigue = u => st.sel.has(u.uid) || (restr && !!st.p && !publico && u.archivado === true && qvHay(u.productos_permitidos, ids));   // 🗂 u213b: un cliente archivado no sale en la ventana: conserva el permiso que tenía
+      const C = L.map(u => ({ u, c: esCorreoAdmin(u.email) ? null : qvCambio(u, id, ids, sigue(u), restr, !!st.p && publico) })).filter(x => x.c).sort((a, b) => st.sel.has(b.u.uid) - st.sel.has(a.u.uid));
       const falta = Array.from(st.sel.keys()).filter(x => !L.some(u => u.uid === x)); if (falta.length) throw new Error('un cliente elegido ya no existe: no guardé nada. Quítalo de la lista y guarda de nuevo.');
       for (let i = 0, n = 0; i === 0 || i < C.length; i += 400, n++) { const l = db.batch(); if (!n) guarda(l); C.slice(i, i + 400).forEach(x => l.set(db.collection('usuarios').doc(x.u.uid), x.c, { merge: true }));
-        try { await l.commit(); } catch (e) { throw new Error(n ? 'el producto quedó guardado, pero a ' + (C.length - i) + ' cliente(s) no se les pudo cambiar el permiso. Ábrelo y guarda otra vez.' : 'no se pudo dar el permiso, así que no guardé nada y nadie lo ve de más. ' + e.message); } }
+        try { await l.commit(); } catch (e) { if (n) { st.medias = true; if (st.p) st.p = Object.assign({}, st.p, { esVip: restr, soloElegidos: restr }); } qvCargar(); throw new Error(n ? 'el producto quedó guardado, pero a ' + (C.length - i) + ' cliente(s) no se les pudo cambiar el permiso. Toca Guardar otra vez: sigue con el mismo producto.' : 'no se pudo dar el permiso, así que no guardé nada y nadie lo ve de más. ' + e.message); } }
       if (!window.usuariosAdminLista) { qvLista0 = null; qvCargar(); } }
     // Al dar permisos desde la ficha de un cliente: los «solo elegidos» quedan igual de cerrados
-    function qvBloqueos(bloq, marca, permitidos, tipo) { let b = (bloq || []).slice(), m = (marca || []).slice(), cambio = false;
-      catalogoUnificado.filter(p => p.soloElegidos === true).forEach(p => { const ids = qvIds(p), B = qvHay(b, ids);
-        if (qvHay(permitidos, ids)) { if (B) { b = b.filter(x => ids.indexOf(x) === -1); m = m.filter(x => ids.indexOf(x) === -1); cambio = true; } }
-        else if (tipo === 'normal' && !B) { b.push(p.docId); if (m.indexOf(p.docId) === -1) m.push(p.docId); cambio = true; } });
-      return { bloq: b, marca: m, cambio }; }
+    function qvBloqueos(bloq, u, permitidos, tipo) { u = u || {}; let b = (bloq || []).slice(), m = (u.qvBloq || []).slice(), h = (u.qvMano || []).slice(), cambio = false; const sin = (L, ids) => L.filter(x => ids.indexOf(x) === -1);
+      catalogoUnificado.filter(p => p.soloElegidos === true).forEach(p => { const ids = qvIds(p), B = qvHay(b, ids), K = qvHay(m, ids), H = qvHay(h, ids);
+        if (qvHay(permitidos, ids)) { if (B) { b = sin(b, ids); if (!K && !H) h.push(p.docId); m = sin(m, ids); cambio = true; } }
+        else if (H) { if (!B) b.push(p.docId); h = sin(h, ids); cambio = true; }
+        else if (tipo === 'normal' && !B) { b.push(p.docId); if (!K) m.push(p.docId); cambio = true; } });
+      return { bloq: b, marca: m, mano: h, cambio, campos: { productos_bloqueados: b, qvBloq: m, qvMano: h } }; }
 
     function usuarioTienePermisoProducto(prod) {
       if (typeof TIENDA_SLUG !== 'undefined' && TIENDA_SLUG) return true;   // 🏪 en la vitrina de una tienda se ven todos sus productos
@@ -12550,7 +12572,7 @@
         if (chkAct) updateData.activo = chkAct.checked;
         { const e = document.getElementById('editProdSinClaveCorreo'); if (e) updateData.sinClaveCorreo = e.checked; }
         { const e = document.getElementById('editProdIndicaciones'); if (e) updateData.indicacionesEntrega = String(e.value || '').trim().slice(0, 1500); }
-        const qvTxt = qvResultado('editProd').t, qvOk = await qvConfirma('editProd'); if (!qvOk) return;   // 👥 u212: abrirlo a todos (o cerrarlo) se confirma
+        await qvFresca('editProd'); const qvTxt = qvResultado('editProd').t, qvOk = await qvConfirma('editProd'); if (!qvOk) return;   // 👥 u212: abrirlo a todos (o cerrarlo) se confirma
 
         // Stock compartido: necesita el servidor actualizado (es quien entrega las cuentas)
         const selSD = document.getElementById('editProdStockDe');
@@ -12925,7 +12947,7 @@
         const selRolEd = document.getElementById('editClienteRol');
         editClienteOriginal.tipoCuenta = String(d.tipoCuenta || '');
         editClienteOriginal.categoriasPermitidas = Array.isArray(d.categoriasPermitidas) ? d.categoriasPermitidas : [];
-        editClienteOriginal.permitidosVip = Array.isArray(d.productos_permitidos) ? d.productos_permitidos : []; editClienteOriginal.qv = { b: d.productos_bloqueados || [], m: d.qvBloq || [] };   // 👥 u212
+        editClienteOriginal.permitidosVip = Array.isArray(d.productos_permitidos) ? d.productos_permitidos : []; editClienteOriginal.qv = { b: d.productos_bloqueados || [], u: d };   // 👥 u212
         if (selRolEd) selRolEd.value = valorSelectTipoCuenta(editClienteOriginal.proveedorVende ? 'cliente' : editClienteOriginal.rol, editClienteOriginal.tipoCuenta);
         try { const chkPV0 = document.getElementById('editClienteProvVende'); if (chkPV0) chkPV0.checked = editClienteOriginal.proveedorVende; editClienteCambioRol(); } catch (e) { /* nada */ }
         if (esAdminSesionActual()) cargarCreditoEditar(uid, d);
@@ -13063,7 +13085,7 @@
               const nuevoP = otros.concat(marcadosV);
               if (JSON.stringify(nuevoP.slice().sort()) !== JSON.stringify((orig.permitidosVip || []).slice().sort())) cambios.productos_permitidos = nuevoP;
             } } catch (e) { /* nada */ }
-          if (orig.cargado && orig.qv) { const bQv = qvBloqueos(orig.qv.b, orig.qv.m, cambios.productos_permitidos || orig.permitidosVip || [], tipoNuevo); if (bQv.cambio) { cambios.productos_bloqueados = bQv.bloq; cambios.qvBloq = bQv.marca; } }   // 👥 u212
+          if (orig.cargado && orig.qv) { const bQv = qvBloqueos(orig.qv.b, orig.qv.u, cambios.productos_permitidos || orig.permitidosVip || [], tipoNuevo); if (bQv.cambio) Object.assign(cambios, bQv.campos); }   // 👥 u212
           if (tipoNuevo === 'normal') {
             const cats = Array.from(document.querySelectorAll('.chk-categoria-editar:checked')).map(c => c.value).sort();
             if (JSON.stringify(cats) !== JSON.stringify((orig.categoriasPermitidas || []).slice().sort())) cambios.categoriasPermitidas = cats;
@@ -13159,11 +13181,11 @@
       });
 
       try {
-        const uQv = (qvGente() || []).find(x => x.uid === clientePermisosUidActual) || {}, bQv = qvBloqueos(nuevosBloqueados, uQv.qvBloq, nuevosPermitidos, uQv.tipoCuenta);   // 👥 u212
+        const uQv = (qvGente() || []).find(x => x.uid === clientePermisosUidActual) || {}, bQv = qvBloqueos(nuevosBloqueados, uQv, nuevosPermitidos, uQv.tipoCuenta);   // 👥 u212
         await db.collection('usuarios').doc(clientePermisosUidActual).set(Object.assign({
           productos_permitidos: nuevosPermitidos,
           productos_bloqueados: bQv.bloq
-        }, bQv.cambio ? { qvBloq: bQv.marca } : {}), { merge: true });
+        }, bQv.cambio ? { qvBloq: bQv.marca, qvMano: bQv.mano } : {}), { merge: true });
 
         mostrarToast("¡Permisos de catálogo guardados!");
         cerrarModalPermisosCliente();
@@ -13385,6 +13407,7 @@
         if ((parElegido[0] !== 'cliente' || parElegido[1]) && esAdminSesionActual()) {
           const datosRol = { rol: parElegido[0] };
           if (parElegido[1]) datosRol.tipoCuenta = parElegido[1];
+          if (parElegido[1] === 'normal') { const uN = (await db.collection('usuarios').doc(uid).get()).data() || {}, bN = qvBloqueos(uN.productos_bloqueados, uN, uN.productos_permitidos, 'normal'); if (bN.cambio) Object.assign(datosRol, bN.campos); }   // 👥 u213: nace sin ver los productos de otros
           await db.collection('usuarios').doc(uid).set(datosRol, { merge: true });
         }
         try { await guardarCategoriasCreacion(uid); } catch (e) { /* nada */ }
@@ -15773,14 +15796,15 @@
        Se pide cuando tocas «Ver la lista» (la arma el servidor leyendo los correos de Amazon). Solo muestra y copia: no cambia nada. */
     /* 🗓 u126 (Alex, 17-nov: «un reporte que me muestre las cuentas vigentes o por lo menos mayores a 30 días… y pueda escoger el tiempo, mayor o menor»).
        Reemplaza la lista «más de 29 días». La arma Mary en el VPS leyendo la base (días desde que se activó Prime). Este número es solo del reporte. */
-    var primeViejasDatos = null, primeViejasCarga = false, primeAnt = { modo: 'mas', dias: 30, ver: 'vivas' };
+    var primeViejasDatos = null, primeViejasCarga = false, primeAnt = { modo: 'mas', dias: 30, ver: 'suspendidas' };   /* 📋 u213 */
     try { const g0 = JSON.parse(localStorage.getItem('epicPrimeAnt') || 'null'); if (g0) { primeAnt.modo = g0.modo === 'menos' ? 'menos' : 'mas'; const n0 = parseInt(g0.dias, 10); primeAnt.dias = n0 >= 0 && n0 <= 400 ? n0 : 30; } } catch (e) { /* nada */ }
     function primeAntModo(m) { primeAnt.modo = m === 'menos' ? 'menos' : 'mas'; pintarPrimeViejas(); }
     function primeAntVer(k) { primeAnt.ver = k; pintarPrimeViejas(); }
     function pintarPrimeViejas() { const c = document.getElementById('primeViejasCaja'); if (!c) return; const D = primeViejasDatos, ok = !!(D && D.ok), T = (ok && D.tramos) || {};
-      const G = [['vivas', '🟢 Vivas'], ['suspendidas', '⛔ Suspendidas'], ['cambio', '✉️ Cambio de correo'], ['retiradas', '📦 Retiradas']], L = (ok && D[primeAnt.ver]) || [];
-      const est = { vivas: '<span class="text-emerald-300">🟢 Viva</span>', suspendidas: '<span class="text-red-300">⛔ Suspendida</span>', cambio: '<span class="text-amber-300">✉️ Cambió</span>', retiradas: '<span class="text-gray-400">📦 Retirada</span>' }[primeAnt.ver] || '';
-      const fila = x => `<div class="grid grid-cols-12 gap-2 py-1.5 border-t border-gray-800 items-center text-[12px]"><span class="col-span-5 truncate font-mono text-gray-200">${escaparHtml(x.correo)}</span><span class="col-span-3 min-w-0 text-gray-400 text-[11px] leading-tight"><span class="block truncate">${escaparHtml(x.creo || '—')}</span>${x.vendida ? `<span class="block truncate text-[9px] text-gray-500">vendida · ${escaparHtml(x.vendida)}</span>` : ''}</span><span class="col-span-1 text-right text-white font-bold">${Number(x.dias) || 0}</span><span class="col-span-2 text-center text-[10px] font-bold">${est}</span><button type="button" onclick="copiarPrimeVieja('${escaparJsAttr(x.correo)}')" class="col-span-1 text-[10px] text-gray-300 font-bold text-right">Copiar</button></div>`;
+      const G = [['suspendidas', '⛔ Suspendidas']].concat(ok && Array.isArray(D.pausadas) ? [['pausadas', '⏸ Pausadas']] : [], [['vivas', '🟢 Vivas'], ['cambio', '✉️ Cambio de correo'], ['retiradas', '📦 Retiradas']]), L = (ok && D[primeAnt.ver]) || [];   /* 📋 u213 */
+      const desde = x => { const ms = Date.parse(x.el || ''); return ms ? `<span class="block text-[9px] font-normal text-gray-500">${Date.now() - ms < 172800000 ? '<b class="text-amber-300">NUEVA</b> ' : ''}${new Date(ms).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' })}</span>` : ''; };
+      const est = { vivas: '<span class="text-emerald-300">🟢 Viva</span>', suspendidas: '<span class="text-red-300">⛔ Suspendida</span>', pausadas: '<span class="text-amber-300">⏸ Pausada</span>', cambio: '<span class="text-amber-300">✉️ Cambió</span>', retiradas: '<span class="text-gray-400">📦 Retirada</span>' }[primeAnt.ver] || '';
+      const fila = x => `<div class="grid grid-cols-12 gap-2 py-1.5 border-t border-gray-800 items-center text-[12px]"><span class="col-span-12 break-all font-mono text-gray-200">${escaparHtml(x.correo)}</span><span class="col-span-5 min-w-0 text-gray-400 text-[11px] leading-tight"><span class="block truncate">${escaparHtml(x.creo || '—')}</span>${x.vendida ? `<span class="block truncate text-[9px] text-gray-500">vendida · ${escaparHtml(x.vendida)}</span>` : ''}</span><span class="col-span-1 text-right text-white font-bold">${Number(x.dias) || 0}</span><span class="col-span-4 text-center text-[10px] font-bold">${est}${desde(x)}</span><button type="button" onclick="copiarPrimeVieja('${escaparJsAttr(x.correo)}')" class="col-span-2 text-[10px] text-gray-300 font-bold text-right">Copiar</button></div>`;
       const caja = (t, n) => `<div class="p-2 rounded-xl bg-gray-950/60 border border-gray-800"><p class="text-[10px] text-gray-400">${t}</p><p class="text-white font-black text-lg">${Number(n) || 0}</p></div>`;
       const bm = (m, t) => `<button type="button" onclick="primeAntModo('${m}')" class="px-3 py-2 ${primeAnt.modo === m ? 'bg-emerald-500 text-black' : 'bg-gray-800 text-gray-300'}">${t}</button>`;
       c.innerHTML = `<p class="text-sm font-black text-white">🗓 Cuentas Prime Video por antigüedad</p><p class="text-[11px] text-gray-400 leading-snug mb-2">Días desde que se activó Prime. Solo muestra y copia: no cambia nada. Este número es solo del reporte.</p>
@@ -15788,24 +15812,30 @@
           <input id="primeAntDias" type="number" min="0" max="400" value="${primeAnt.dias}" class="w-16 px-2 py-2 rounded-xl bg-gray-950 border border-gray-700 text-white font-black text-sm text-center focus:outline-none"><span class="text-[11px] text-gray-300 font-bold">días</span>
           <button type="button" onclick="cargarPrimeViejas(true)" ${primeViejasCarga ? 'disabled' : ''} class="px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-100 font-bold text-[11px]">${primeViejasCarga ? 'Leyendo…' : (D ? '↻ Actualizar' : 'Ver la lista')}</button></div>` +
         (ok ? `<div class="grid grid-cols-4 gap-2 text-center mt-3">${caja('Menos de 15', T.m15)}${caja('15 a 29', T.m30)}${caja('30 a 47', T.m48)}${caja('48 o más', T.mas)}</div>
-          <p class="text-[10px] text-gray-500 mt-2">Con ${D.modo === 'menos' ? 'menos' : 'más'} de ${Number(D.dias) || 0} días: ${Number(D.total) || 0}</p>
+          <p class="text-[10px] text-gray-500 mt-2">Con ${D.modo === 'menos' ? 'menos' : 'más'} de ${Number(D.dias) || 0} días: ${Number(D.total) || 0}${Number(D.free) ? ` · ${Number(D.free)} vendidas como Free no entran` : ''}${D.sello ? ' · se actualiza sola' : ''}</p>
           <div class="flex items-center justify-between gap-2 mt-1.5"><div class="flex gap-1.5 text-[10px] font-bold flex-wrap">${G.map(g => `<button type="button" onclick="primeAntVer('${g[0]}')" class="px-2 py-1 rounded-lg border ${primeAnt.ver === g[0] ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-gray-800 text-gray-400 border-gray-700'}">${g[1]} ${(D[g[0]] || []).length}</button>`).join('')}</div>
             ${L.length ? `<button type="button" onclick="copiarPrimeGrupo('${primeAnt.ver}')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-500 text-black text-[10px] font-black">Copiar las ${L.length}</button>` : ''}</div>
-          <div class="mt-2 rounded-xl bg-gray-950/50 border border-gray-800 px-3"><div class="grid grid-cols-12 gap-2 py-2 text-[10px] font-black text-gray-500 uppercase"><span class="col-span-5">Correo</span><span class="col-span-3">Lo creó</span><span class="col-span-1 text-right">Días</span><span class="col-span-2 text-center">Estado</span><span class="col-span-1"></span></div>
+          <div class="mt-2 rounded-xl bg-gray-950/50 border border-gray-800 px-3"><div class="grid grid-cols-12 gap-2 py-2 text-[10px] font-black text-gray-500 uppercase"><span class="col-span-5">Correo · lo creó</span><span class="col-span-1 text-right">Días</span><span class="col-span-4 text-center">Estado</span><span class="col-span-2"></span></div>
             ${L.length ? L.slice(0, 300).map(fila).join('') : '<p class="text-[11px] text-gray-500 py-2 border-t border-gray-800">Ninguna.</p>'}</div>${L.length > 300 ? `<p class="text-[10px] text-gray-500 mt-1">Se muestran las primeras 300 de ${L.length}; «Copiar» las copia todas.</p>` : ''}`
           : (D && !D.ok ? `<p class="text-[11px] text-amber-300 mt-2">${escaparHtml(D.error || 'No se pudo armar la lista.')}</p>` : '')); }
     async function cargarPrimeViejas(fresco) { if (primeViejasCarga) return; const inp = document.getElementById('primeAntDias'), n = parseInt(inp && inp.value, 10); primeAnt.dias = n >= 0 && n <= 400 ? n : 30;
       try { localStorage.setItem('epicPrimeAnt', JSON.stringify({ modo: primeAnt.modo, dias: primeAnt.dias })); } catch (e) { /* nada */ }
       primeViejasCarga = true; pintarPrimeViejas();
-      try { primeViejasDatos = await llamarBackend('dominios_prime_antiguedad', { modo: primeAnt.modo, dias: primeAnt.dias, fresco: !!fresco }); } catch (e) { primeViejasDatos = { ok: false, error: e.message || String(e) }; }
+      try { primeViejasDatos = await llamarBackend('dominios_prime_antiguedad', { modo: primeAnt.modo, dias: primeAnt.dias, fresco: !!fresco, pausadas: true }); primeAntOrdena(primeViejasDatos); } catch (e) { primeViejasDatos = { ok: false, error: e.message || String(e) }; }
       if (!primeViejasDatos || typeof primeViejasDatos !== 'object') primeViejasDatos = { ok: false, error: 'El servidor no respondió.' }; primeViejasCarga = false; pintarPrimeViejas(); }
+    /* 📋 u213: lo último que avisó Amazon, arriba. Con la lista a la vista se pregunta cada minuto solo por el sello (no lee la base); si cambió, se vuelve a pedir. */
+    function primeAntOrdena(D) { if (!D || !D.ok) return; ['suspendidas', 'pausadas'].forEach(k => { if (Array.isArray(D[k]) && D[k].some(x => x.el)) D[k].sort((a, b) => String(b.el || '').localeCompare(String(a.el || ''))); }); if (primeAnt.ver === 'pausadas' && !Array.isArray(D.pausadas)) primeAnt.ver = 'suspendidas'; }
+    async function primeAntMira() { const c = document.getElementById('primeViejasCaja'), D = primeViejasDatos; if (!c || !c.offsetParent || document.hidden || primeViejasCarga || !D || !D.ok || !D.sello || (document.activeElement && document.activeElement.id === 'primeAntDias')) return;
+      let r = null; try { r = await llamarBackend('dominios_prime_antiguedad', { soloSello: true }); } catch (e) { return; }
+      if (r && r.ok && r.sello && r.sello !== D.sello && D === primeViejasDatos && !primeViejasCarga) await cargarPrimeViejas(false); }
+    setInterval(primeAntMira, 60000);
     function copiarTextoPrime(t, aviso) { const fin = () => { try { mostrarToast(aviso); } catch (e) { /* nada */ } };
       try { navigator.clipboard.writeText(t).then(fin).catch(() => { try { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); fin(); } catch (e) { alert(t); } }); } catch (e) { alert(t); } }
     function copiarPrimeVieja(correo) { copiarTextoPrime(String(correo), '📋 Copiada: ' + correo); }
     function copiarPrimeGrupo(k) { const L = (primeViejasDatos && primeViejasDatos[k]) || []; if (!L.length) return; copiarTextoPrime(L.map(x => x.correo).join('\n'), '📋 Copiadas ' + L.length + (L.length === 1 ? ' cuenta' : ' cuentas')); }
     function pintarMisDominios() {
       const c = document.getElementById('misDominiosCaja'); if (!c || !esAdminSesionActual()) return;
-      try { if (!window.EPIC_TIENDA && !document.getElementById('primeViejasCaja')) { const pv = document.createElement('div'); pv.id = 'primeViejasCaja'; pv.className = c.className; pv.classList.remove('hidden'); c.parentNode.insertBefore(pv, c.nextSibling); pintarPrimeViejas(); } } catch (e) { /* nada */ }
+      try { if (!window.EPIC_TIENDA && !document.getElementById('primeViejasCaja')) { const pv = document.createElement('div'); pv.id = 'primeViejasCaja'; pv.className = c.className; pv.classList.remove('hidden'); c.parentNode.insertBefore(pv, c.nextSibling); pintarPrimeViejas(); cargarPrimeViejas(false); /* 📋 u213 */ } } catch (e) { /* nada */ }
       const lista = (misDominiosCfg && Array.isArray(misDominiosCfg.lista)) ? misDominiosCfg.lista : [];
       const badge = e => e === 'activo' ? '<span class="text-emerald-300">🟢 Activo</span>' : (e === 'descanso' ? '<span class="text-amber-300">😴 Descansando</span>' : '<span class="text-gray-500">⛔ Apagado</span>');
       const base = (window.DOMINIO_BASE || 'epicstreaming.vip');
@@ -18040,7 +18070,7 @@
         const precio = parseFloat((document.getElementById('nuevoProdPrecio') || {}).value);
         if (!nombre) { alert('Escribe el nombre del producto.'); return; }
         if (!(precio > 0)) { alert('Escribe un precio mayor a cero.'); return; }
-        const igual = catalogoUnificado.find(p => nombreProductoNormalizado(p.nombre) === nombreProductoNormalizado(nombre));
+        const igual = catalogoUnificado.find(p => p.docId !== (qvEst.nuevoProd || {}).id && nombreProductoNormalizado(p.nombre) === nombreProductoNormalizado(nombre));
         if (igual && !await confirmarModal(`Ya existe un producto llamado "${igual.nombre}". ¿Crear otro igual?`, { textoAceptar: 'Sí, crear otro' })) return;
         botones.forEach(b => { b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creando... no toques otra vez'; });
         await crearNuevoProductoAdminInterno({ preventDefault() {} });
@@ -19335,21 +19365,21 @@
       return !!(prod && prod.combo && comboElegido[docId] && prod.combo.stock >= cantidad);
     }
 
-    function poblarOpcionesStockCompartido(docId) {
-      const sel = document.getElementById('editProdStockDe');
+    function poblarOpcionesStockCompartido(docId, pref) {
+      const sel = document.getElementById((pref || 'editProd') + 'StockDe');
       if (!sel) return;
       const lista = catalogoUnificado.filter(p => p.docId !== docId && !p.esCombo && !String((snapshotInventario[p.docId] || {}).stockDe || ''));
       sel.innerHTML = '<option value="">No, solo su propio stock</option>' + lista.map(p => `<option value="${escaparHtml(p.docId)}">${escaparHtml(p.nombre || p.docId)}${p.activo === false ? ' (oculto)' : ''} · ${libresParaPrestar(p)} en stock</option>`).join('');
     }
 
-    function actualizarVistaStockCompartido() {
-      const sel = document.getElementById('editProdStockDe'), caja = document.getElementById('editProdStockModoCaja');
+    function actualizarVistaStockCompartido(pref) { pref = pref || 'editProd';
+      const sel = document.getElementById(pref + 'StockDe'), caja = document.getElementById(pref + 'StockModoCaja');
       if (!sel || !caja) return;
       caja.classList.toggle('hidden', !sel.value);
-      const nota = document.getElementById('editProdStockNota');
+      const nota = document.getElementById(pref + 'StockNota');
       if (nota) {
         const src = catalogoUnificado.find(p => p.docId === sel.value);
-        const modo = (document.querySelector('input[name="editProdStockModo"]:checked') || {}).value || 'respaldo';
+        const modo = (document.querySelector('input[name="' + pref + 'StockModo"]:checked') || {}).value || 'respaldo';
         nota.textContent = !src ? '' : (modo === 'compartido'
           ? `Se venderán solo cuentas de "${src.nombre}". Las cuentas propias de este producto se quedan guardadas.`
           : `Primero vende sus propias cuentas. Cuando se acaben, toma de "${src.nombre}".`) + ' Precio, garantía y nombre siguen siendo los de este producto. Los perfiles de Alquileres nunca se prestan.';
@@ -21184,7 +21214,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u212';
+    const VERSION_PAGINA = '2026-11-12u213';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
