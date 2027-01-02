@@ -17097,7 +17097,7 @@
               <p class="text-[10px] text-gray-400">${t.origen === 'cliente' ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-black mr-1">CLIENTE</span>' : ''}${escaparHtml(t.productoNombre || 'Producto no identificado')} · ${asignado} · ${fecha}${t.clienteEmail ? ' · cliente ' + escaparHtml(t.clienteEmail) : ''}</p>
               ${t.usoCompra ? `<div class="mt-1 p-2 rounded-lg bg-amber-500/10 border border-amber-400/50"><p class="text-[11px] font-black text-amber-200">⚠️ Posible mal uso: compra con la cuenta antes de caerse</p><p class="text-[10px] text-amber-100/90 break-all">"${escaparHtml(t.usoCompraAsunto || '')}"${t.usoCompraEl ? ' · ' + new Date(t.usoCompraEl).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''}</p><p class="text-[10px] text-gray-400 mt-0.5">Si se hizo una compra o suscripción con la cuenta, no entra por garantía (lo decides tú).</p></div>` : ''}
               ${t.cuentaDeAlex ? '<p class="tkRobot text-[10px] mt-0.5 font-bold text-sky-300">🤖 Cuenta del robot: la asumes tú (no se le cobra al proveedor)</p>' : ''}
-              ${(t.proveedorUid && !t.cuentaDeAlex && t.estado !== 'resuelto') ? `<p class="text-[10px] mt-0.5 font-bold ${t.provGarantiaVigente ? 'text-emerald-300' : 'text-amber-300'}">${t.provGarantiaVigente ? '🟢 Garantía del proveedor vigente (48 h): se la puedes cobrar a él' : '🟠 Pasaron las 48 h del proveedor: la asumes tú'}</p>` : ''}
+              ${(t.proveedorUid && !t.cuentaDeAlex && t.estado !== 'resuelto' && desc802Aviso(t)) ? `<p class="tk802 text-[10px] mt-0.5 font-bold text-amber-300">💸 Del proveedor: ${escaparHtml(desc802Aviso(t))}</p>` : (t.proveedorUid && !t.cuentaDeAlex && t.estado !== 'resuelto') ? `<p class="text-[10px] mt-0.5 font-bold ${t.provGarantiaVigente ? 'text-emerald-300' : 'text-amber-300'}">${t.provGarantiaVigente ? '🟢 Garantía del proveedor vigente (48 h): se la puedes cobrar a él' : '🟠 Pasaron las 48 h del proveedor: la asumes tú'}</p>` : ''}
               ${textoGarantiaTicket(t)}
               ${t.fotoPorWhatsapp && t.estado !== 'resuelto' ? '<p class="text-[10px] font-bold text-sky-300 mt-0.5"><i class="fa-brands fa-whatsapp mr-1"></i>El cliente envió una foto por WhatsApp: revísala en el chat</p>' : ''}
               ${(() => { const L = dobleVentaMapa && dobleVentaMapa.get(String(t.cuenta || '').trim().toLowerCase()); if (!L) return ''; const f = x => x.fecha ? new Date(x.fecha).toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit' }) : ''; return `<p class="text-[10px] mt-1 px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200"><b>⚠️ Vendida ${L.length} veces:</b> ${L.map((x, k) => (k + 1) + 'ª ' + f(x) + ' · ' + escaparHtml(x.cliente)).join(' · ')}. Repónsela a quien la compró de último.</p>`; })()}
@@ -17522,13 +17522,13 @@
         else if (resumen.garantiaReiniciada) msg = 'Ticket resuelto. La garantía de esa cuenta se reinició.';
         if (resumen && resumen.r204) msg = rt204Msg(resumen.r204);   // 🛡 u204
         if (!admin && (resultado === 'arreglada' || resultado === 'reemplazo')) msg += ' El cliente la ve en su ticket; la compra la actualiza el administrador.';
+        if (t.clienteUid) avisarClienteTicket(t.clienteUid, 'Tu ticket fue resuelto', `Revisa la respuesta sobre ${t.cuenta} en "Mis reportes", dentro de Mis Cuentas.`);
+        if (t.clienteUid) llamarBackend('ticket_aviso_wa', { ticketId: id }).catch(() => {});   // 📲 aviso por el número de avisos, al instante
         // Regla: si el proveedor no lo arregló ni lo reemplazó y lo resuelves TÚ (arreglada o reemplazo), se le descuenta.
         // Si lo resuelve el propio proveedor (o un moderador), no se descuenta: tú lo apruebas o lo rechazas.
         if (admin && t.proveedorUid && !t.cuentaDeAlex && !enNombre && (resultado === 'arreglada' || resultado === 'reemplazo')) { const r665 = await registrarDescuentoReemplazo(t); msg += (r665 && r665.nodesc) ? ' ' + r665.nodesc : ' Se le descontó al proveedor el costo de la cuenta.'; }   /* ⏳ u185 */
         else if (admin && t.cuentaDeAlex && (resultado === 'arreglada' || resultado === 'reemplazo')) msg += ' 🤖 Cuenta del robot: la asumes tú (no se le cobra al proveedor).';   /* 🤖 u140 */
         mostrarToast(msg);
-        if (t.clienteUid) avisarClienteTicket(t.clienteUid, 'Tu ticket fue resuelto', `Revisa la respuesta sobre ${t.cuenta} en "Mis reportes", dentro de Mis Cuentas.`);
-        if (t.clienteUid) llamarBackend('ticket_aviso_wa', { ticketId: id }).catch(() => {});   // 📲 aviso por el número de avisos, al instante
         delete fotosTicketsCache[id]; delete fotosTicketsCache[id + '_resp'];
         cerrarResolverTicket();
       } catch (err) {
@@ -20615,7 +20615,7 @@
     function enviarEnlaceCodigoWhatsapp() {
       if (!ecActual) return;
       const a = ecActual.a;
-      const msg = `Aquí puedes ver el código de tu Netflix${a.tipo === 'compartida' && a.perfil ? ' (' + a.perfil + ')' : ''} cuando lo necesites:\n${ecActual.url}\n\nSirve hasta el ${fechaCortaNetflix(ecActual.vence)}. Cuando renueves te enviamos el nuevo.`;
+      const msg = `Aquí puedes ver el código de tu ${esDisneyNf(a) ? 'Disney+' : 'Netflix'}${a.tipo === 'compartida' && a.perfil ? ' (' + a.perfil + ')' : ''} cuando lo necesites:\n${ecActual.url}\n\nSirve hasta el ${fechaCortaNetflix(ecActual.vence)}. Cuando renueves te enviamos el nuevo.`;
       const url = esStaffSesion() && !modoPruebaCliente ? (urlWhatsappNf(a.clienteWhatsapp, msg) || 'https://wa.me/?text=' + encodeURIComponent(msg)) : 'https://wa.me/?text=' + encodeURIComponent(msg);
       window.open(url, '_blank', 'noopener');
     }
@@ -21097,7 +21097,7 @@
 
     // ==================== VERSIÓN DE LA PÁGINA Y SUS ACTUALIZACIONES ====================
     // Cada versión nueva del archivo trae aquí sus mejoras para clientes (ya redactadas para difundir).
-    const VERSION_PAGINA = '2026-11-12u209';
+    const VERSION_PAGINA = '2026-11-12u211';
     try { const iniZona = () => { pintarZonaHoraria(); setInterval(pintarZonaHoraria, 60000); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniZona); else iniZona(); } catch (e) { /* 🕒 u191 */ }
     // 🧑 u58 (Alex, 10-nov): la AGENTE DE D-ID (Luisa con cara, conversa en vivo). Piloto: SOLO en epicstreaming.vip (nunca en las tiendas de tus clientes),
     //    SOLO a visitantes sin sesión, a la IZQUIERDA (a la derecha está tu botón de WhatsApp). Se carga después de la página para no hacerla lenta.
@@ -22799,6 +22799,7 @@
     var descuentosProv = [], unsubDescAdm = null, misDescuentos = [], unsubMisDesc = null;
     function iniciarDescuentosAdmin() {
       if (unsubDescAdm) return;
+      desc802Cfg().catch(() => {});   // 💸 u210
       try { unsubDescAdm = db.collection('descuentos_proveedor').onSnapshot(snap => { descuentosProv = []; snap.forEach(d => descuentosProv.push(Object.assign({ id: d.id }, d.data() || {}))); try { renderizarAdminProveedores(); } catch (e) { /* nada */ } }, e => console.warn(e)); } catch (e) { console.warn(e); }
     }
     function descuentosPendientesDe(uid, lista) { return (lista || descuentosProv).filter(d => d.proveedorUid === uid && !d.aplicado && !d.anulado); }
@@ -22823,10 +22824,54 @@
         return (tc - lote.ms) >= n * 60000 ? ('No se descontó: pasó de ' + n + ' min desde la subida.') : '';
       } catch (e) { console.warn('desc665:', e); return 'No se descontó: no se pudo probar la subida de la cuenta.'; }
     }
+    // 💸 u210 (Alex, 1-ene: «Solo si es free amazon y no la tocado ningún robot») · al resolver o rechazar un reporte, misma regla que la Mary 802b (p802bTicket_).
+    //   Cuentas Amazon: Prime nunca se descuenta; Free solo si cayó dentro de min665 (100) desde su subida y consta que no la usó un robot. En la duda, no.
+    //   Netflix, Disney+ y lo demás: como siempre. Solo en la tienda de Alex. secretos/mary.v802b = false → como antes.
+    var cfg802 = null;
+    async function desc802Cfg() { if (window.EPIC_TIENDA || !esAdminSesionActual()) return {}; try { const m = await db.collection('secretos').doc('mary').get(); cfg802 = (m.exists && m.data()) || {}; } catch (x) { cfg802 = cfg802 || {}; } return cfg802; }
+    function desc802On() { const v = (cfg802 || {}).v802b; return !window.EPIC_TIENDA && !(v === false || String(v).trim().toLowerCase() === 'false'); }
+    function desc802Min() { const n = Math.round(parseFloat((cfg802 || {}).min665)); return n > 0 && n <= 1440 ? n : 100; }
+    function desc802Lote(t, mas) { const e = String((t && t.cuenta) || '').trim().toLowerCase(), L = ((typeof lotesProveedores !== 'undefined' && lotesProveedores) || []).concat(mas || []).filter(x => x && x.proveedorUid === t.proveedorUid && x.estado !== 'rechazado'), ms = x => Date.parse(String(x.aprobadoEl || x.creadoEl || '')) || 0;
+      return (e && L.filter(x => ms(x) && String(x.cuentas ? JSON.stringify(x.cuentas) : x.texto || '').toLowerCase().indexOf(e) !== -1).sort((p, q) => ms(p) - ms(q))[0]) || L.find(x => t.loteId && x.id === t.loteId && ms(x)) || null; }   // la subida original
+    // 'free' · 'prime' (Amazon que no es Free) · 'otro' (Netflix, Disney+…: esta regla no aplica)
+    function desc802Clase(t, lote) { const otra = /netflix|disney|spotify|youtube|hbo|max\b|paramount|crunchyroll|capcut|canva|gemini/i, N = [t.productoNombre, t.autoProducto, lote && lote.productoNombre, (((typeof catalogoUnificado !== 'undefined' && catalogoUnificado) || []).find(p => t.productoId && p.docId === t.productoId) || {}).nombre].map(x => String(x || '').trim()).filter(Boolean);
+      let n = N[0] || ''; if (otra.test(n) && /prime|amazon/i.test(n)) n = String((lote && lote.productoNombre) || '').trim() || (esCorreoMiDominio(t.cuenta) ? 'Prime' : n);   // combo: manda lo que es ESA cuenta
+      if (otra.test(n)) return 'otro'; if (/free/i.test(n)) return 'free'; return /prime|amazon/i.test(n) || (!n && esCorreoMiDominio(t.cuenta)) ? 'prime' : 'otro'; }
+    // ¿aparece en lo que guardan los robots? (mismas fuentes que p787Toco_ de Mary). Lanza si no se puede saber.
+    async function desc802Usada(e, subMs) { const k = '"' + e.replace(/[^a-z0-9]/g, '_').slice(0, 120) + '"', S = db.collection('secretos'), esta = d => { const s = JSON.stringify(d || {}).toLowerCase(); return s.indexOf(e) !== -1 || s.indexOf(k) !== -1; };
+      const D = await Promise.all(['robots_amazon', 'robots', 'robots_pasarhot', 'robots_hotmail'].map(x => S.doc(x).get())); if (!D[0].exists || !D[1].exists) throw new Error('sin los registros'); if (D.some(d => d.exists && esta(d.data()))) return true;
+      const ra = D[0].data() || {}, comp = Date.parse(String(ra.histCompleto608 || '')) || 0, A = Object.values(ra.histArch || {}).filter(x => x && x.doc && (Number(x.h) || 0) >= subMs); if (!A.length || (comp && subMs >= comp)) return false;
+      for (const x of A) { const d = await S.doc(String(x.doc).replace(/^secretos\//, '')).get(), h = (d.exists && (d.data() || {})[x.campo || 'historial']) || {}; if (!Object.keys(h).length && Number(x.n) > 0) throw new Error('falta un archivo'); if (esta(h)) return true; } return false; }
+    // null = esta regla no aplica (sigue como siempre) · '' = se descuenta · texto = por qué no
+    async function desc802Motivo(t) {
+      if (window.EPIC_TIENDA) return null; await desc802Cfg(); if (!desc802On()) return null;
+      const NO = 'No se descontó al proveedor: ', e = String(t.cuenta || '').trim().toLowerCase(); let lote = desc802Lote(t);
+      if (!lote && t.loteId) { try { const d = await db.collection('stock_pendiente').doc(String(t.loteId)).get(); if (d.exists) lote = desc802Lote(t, [Object.assign({ id: d.id }, d.data() || {})]); } catch (x) { lote = null; } }
+      const c = desc802Clase(t, lote); if (c === 'otro') return null; if (c === 'prime') return NO + 'por cuentas caídas solo se descuentan las Amazon Free.';
+      let reloj; const tope = new Promise(r => { reloj = setTimeout(() => r('no se pudo comprobar a tiempo.'), window.__tope802 || 15000); });   // nunca más de 15 s
+      try { const m = await Promise.race([desc802Free(t, e, lote), tope]); return m ? NO + m : ''; } catch (x) { console.warn('u210:', x); return NO + 'no se pudo comprobar si la cuenta ya se había usado o descontado.'; } finally { clearTimeout(reloj); }
+    }
+    // Una Amazon Free: '' = se descuenta · texto = por qué no. Lanza si algo no se pudo leer. (Solo lee; primero lo barato.)
+    async function desc802Free(t, e, lote) {
+      const sub = lote ? Date.parse(String(lote.aprobadoEl || lote.creadoEl || '')) || 0 : 0, n = desc802Min(), YA = 'esta cuenta ya se le había descontado.'; if (!e || !sub) return 'no se pudo probar cuándo subió la cuenta.';
+      // una sola vez por cuenta: otro reporte (tk_), caída en stock (cd_) o contraseña mala (cm_), sin contar los anulados
+      const vivo = d => !!d && !d.anulado, C = db.collection('descuentos_proveedor'), k = e.replace(/[^a-z0-9]/g, '_'); if ((descuentosProv || []).some(d => vivo(d) && String(d.cuenta || '').trim().toLowerCase() === e)) return YA;
+      const [q, cd, cm] = await Promise.all([C.where('cuenta', 'in', [...new Set([e, String(t.cuenta)])]).get(), C.doc('cd_' + k).get(), C.doc('cm_' + k).get()]); if (q.docs.concat([cd, cm]).some(d => d.exists && vivo(d.data()))) return YA;
+      const [rg, usada] = await Promise.all([llamarBackend('cuenta_registro', { correo: e }), desc802Usada(e, sub)]); if (rg && rg.descontada) return YA; if (usada || (rg && rg.robot)) return 'la cuenta ya la había usado un robot.'; if (!rg || !rg.ok || !(rg.creada || rg.subida)) throw new Error('sin registro');
+      // la hora: manda la de la caída anotada; si no hay caída, la del reporte (como Mary)
+      let el; try { const d = await db.collection('caidas').doc(e).get(); el = d.exists ? String((d.data() || {}).el || '') : ''; }   // 1 lectura, si las reglas de la base la permiten
+      catch (x) { const r = await llamarBackend('amz_robot_salud', { correos: [e], sinTotales: true }).catch(() => null), s = r && r.ok && r.salud && r.salud[e]; if (!s) return 'no se pudo comprobar a qué hora se cayó.'; el = String(s.el || ''); }   // la cuenta larga de Mary: solo si hizo falta llegar hasta aquí
+      const cae = Date.parse(el) || 0, tc = cae || Date.parse(String(t.creadoEl || t.fecha || '')) || Date.now();
+      return tc < sub ? 'la caída es de antes de su subida.' : tc - sub < n * 60000 ? '' : cae ? 'se cayó después de los primeros ' + n + ' min desde su subida.' : 'no consta que se cayera en los primeros ' + n + ' min desde su subida.';
+    }
+    // Lo que se anuncia ANTES de resolver ('' = el texto de siempre). Lo pueden ver tu equipo y el proveedor: aquí no se nombran robots.
+    function desc802Aviso(t) { if (!t || !t.proveedorUid || !desc802On()) return ''; const c = desc802Clase(t, desc802Lote(t));
+      return c === 'prime' ? 'por cuentas caídas solo se descuentan las Amazon Free; esta no se le descuenta.' : c === 'free' ? 'es Amazon Free: solo se le descuenta si se cayó en los primeros ' + desc802Min() + ' min desde su subida y nadie de la tienda la había usado.' : ''; }
     async function registrarDescuentoReemplazo(t) {
       if (!esAdminSesionActual() || !t || !t.proveedorUid || t.cuentaDeAlex) return;   /* 🤖 u140: cuenta del robot → la asumes tú */
       try {
-        const b665 = await desc665Bloqueo(t); if (b665) return { nodesc: b665 };   /* ⏳ u185 */
+        const r802 = await desc802Motivo(t); if (r802) { const y = await db.collection('descuentos_proveedor').doc('tk_' + t.id).get().catch(() => null); return y && y.exists ? undefined : { nodesc: r802 }; }   /* 💸 u210 */
+        const b665 = r802 === '' ? '' : await desc665Bloqueo(t); if (b665) return { nodesc: b665 };   /* ⏳ u185 */
         const ya = await db.collection('descuentos_proveedor').doc('tk_' + t.id).get();
         if (ya.exists) return;   // ese ticket ya tiene su descuento: no se cobra dos veces
         let costo = Number(t.costo) || Number(t.costoUnitario) || 0;
@@ -28301,7 +28346,7 @@
       if (!esAdminSesionActual()) return '';
       if (t.enNombreProveedor) return `<span class="px-2 py-1 rounded-lg text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 text-center leading-tight">En nombre de<br>${escaparHtml(t.resueltoEnNombreDe || 'proveedor')}</span>`;
       if (t.revisado === 'aprobado') return `<span class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-center">✓ Aprobado por ti</span>`;
-      if (t.revisado === 'rechazado' && t.estado !== 'resuelto') return `<span class="px-2 py-1 rounded-lg text-[10px] font-bold bg-red-500/15 text-red-300 border border-red-500/30 text-center">✗ Rechazado · descontado</span>`;
+      if (t.revisado === 'rechazado' && t.estado !== 'resuelto') return `<span class="px-2 py-1 rounded-lg text-[10px] font-bold bg-red-500/15 text-red-300 border border-red-500/30 text-center">✗ Rechazado${desc802Aviso(t) && !(descuentosProv || []).some(d => d.id === 'tk_' + t.id) ? '' : ' · descontado'}</span>`;
       if (!resueltoPorOtro(t)) return '';
       const id = escaparJsAttr(t.id);
       return `<span class="text-[10px] text-amber-200 text-center leading-tight">Resolvió<br>${escaparHtml(String(t.resueltoPor).split('@')[0])}</span>
@@ -28316,12 +28361,12 @@
     }
     async function rechazarResolucionTicket(id) {
       const t = ticketsCuentas.find(x => x.id === id); if (!t || !esAdminSesionActual()) return;
-      const costoTxt = (t.proveedorUid && !t.cuentaDeAlex) ? ' y se le descuenta al proveedor el costo de esta cuenta' : '';   /* 🤖 u140 */
+      const costoTxt = (t.proveedorUid && !t.cuentaDeAlex && desc802Aviso(t)) ? '. Del proveedor: ' + desc802Aviso(t).replace(/\.$/, '') : (t.proveedorUid && !t.cuentaDeAlex) ? ' y se le descuenta al proveedor el costo de esta cuenta' : '';   /* 🤖 u140 */
       const motivo = await pedirTextoModal(`Rechazar la resolución${t.proveedorNombre ? ' de ' + t.proveedorNombre : ''}: el ticket se reabre${costoTxt}. ¿Motivo? (lo verá el proveedor)`, 'La cuenta sigue sin funcionar.');
       if (motivo === null) return;
       try {
         await db.collection('tickets_cuentas').doc(id).update({ estado: 'abierto', revisado: 'rechazado', motivoRechazo: motivo, revisadoPor: currentUser.email, revisadoEl: new Date().toISOString(), resolucion: '', resueltoPor: '', resueltoEl: '' });
-        let r665 = null; if (t.proveedorUid && !t.cuentaDeAlex) { r665 = await registrarDescuentoReemplazo(t); try { await notificarUsuarioPanel(t.proveedorUid, 'anuncio', '✗ Rechazamos una resolución', `${t.cuenta || 'Una cuenta'}: ${motivo} ${(r665 && r665.nodesc) ? '' : 'Se descuenta su costo de lo que te debemos.'}`); } catch (x) { /* nada */ } }
+        let r665 = null; if (t.proveedorUid && !t.cuentaDeAlex) { r665 = await registrarDescuentoReemplazo(t); try { await notificarUsuarioPanel(t.proveedorUid, 'anuncio', '✗ Rechazamos una resolución', `${t.cuenta || 'Una cuenta'}: ${motivo} ${(r665 && r665.nodesc) ? (desc802Aviso(t) ? 'No se te descuenta nada.' : '') : 'Se descuenta su costo de lo que te debemos.'}`); } catch (x) { /* nada */ } }
         mostrarToast((t.proveedorUid && !t.cuentaDeAlex) ? ((r665 && r665.nodesc) ? 'Rechazada: ticket reabierto. ' + r665.nodesc : 'Rechazada: ticket reabierto y descuento registrado') : 'Rechazada: ticket reabierto');   /* 🤖 u140 */
       } catch (e) { alert('No se pudo: ' + e.message); }
     }
@@ -28403,7 +28448,7 @@
       av.classList.remove('hidden');
       if (enNombre) { av.className = 'text-[11px] text-emerald-200 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5'; av.textContent = `Lo resuelves en nombre de ${nom}: no se le descuenta nada y queda aprobado.`; return; }
       av.className = 'text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5';
-      av.textContent = esAdminSesionActual() ? `Este ticket es de ${nom}. Si lo resuelves tú (cuenta arreglada o reemplazo), se le descuenta ${costo ? formatoCOP(costo) : 'el costo de la cuenta'}. Si solo lo cierras sin cambios, no se descuenta.` : `Este ticket es de ${nom}. El administrador revisará tu resolución.`;
+      av.textContent = esAdminSesionActual() && desc802Aviso(t) ? `Este ticket es de ${nom}: ${desc802Aviso(t)}` : esAdminSesionActual() ? `Este ticket es de ${nom}. Si lo resuelves tú (cuenta arreglada o reemplazo), se le descuenta ${costo ? formatoCOP(costo) : 'el costo de la cuenta'}. Si solo lo cierras sin cambios, no se descuenta.` : `Este ticket es de ${nom}. El administrador revisará tu resolución.`;
     }
 
 
@@ -35474,7 +35519,7 @@ const LUISA_COM_DEF_PAG = { activo: true, stockHora: '08:00', mediodiaHora: '12:
       let botones = '';
       if (asignada) {
         if (tieneCodigoNf(a)) botones += `<button id="btnOtpNf_a_${id}" onclick="pedirCodigoNetflix('${id}','a')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition bg-emerald-500 hover:bg-emerald-400 text-black"><i class="fa-solid fa-key"></i> Código</button>`;
-        if (esNetflixNf(a) && a.clienteUid) botones += btn('bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30', `abrirEnlaceCodigo('${id}')`, 'fa-link', 'Enlace');
+        if (tieneCodigoNf(a) && a.clienteUid) botones += btn(esDisneyNf(a) ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/40' : 'bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/30', `abrirEnlaceCodigo('${id}')`, 'fa-link', 'Enlace');
         botones += btn('bg-green-600 hover:bg-green-500 text-white', `registrarPagoNetflix('${id}')`, 'fa-money-bill-wave', 'Registrar pago');
         botones += btn('bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/40', `owaRecordar('${id}')`, 'fa-bell', 'Recordar');   // 📲 por el número de respaldo (OpenWA)
         if (a.clienteWhatsapp || a.whatsapp) botones += btn('bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/40', `avisarRenovacionWhatsapp('${id}')`, 'fa-paper-plane', 'Avisar');
